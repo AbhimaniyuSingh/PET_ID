@@ -1,3 +1,27 @@
 {% extends "base.html" %}{% block title %}Adoption applications - PetID{% endblock %}{% block content %}
-<h1>Applications for {{ pet.name }}</h1>{% for a in applications %}<div class="card"><strong>{{ a.name }}</strong> · {{ a.email }} · {{ a.phone }}<p>{{ a.message or 'No message provided.' }}</p><p class="muted">{{ a.created_at }} · {{ a.status }}</p>{% if a.status == 'pending' %}<form method="post" action="{{ url_for('adoption_application_action', application_id=a.id, action='approve') }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn">Approve &amp; transfer pet</button></form><form method="post" action="{{ url_for('adoption_application_action', application_id=a.id, action='decline') }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn secondary">Decline</button></form>{% endif %}</div>{% else %}<p class="muted">No applications yet.</p>{% endfor %}
+<h1>Applications for {{ pet.name }}</h1>
+<p class="muted">Read each applicant's answers before you approve. Approving transfers {{ pet.name }} to that person, and your other pending applicants are closed.</p>
+{% for a, concerns in applications %}
+<div class="card">
+  <h2>{{ a.name }} <span class="badge st-{{ 'requested' if a.status == 'pending' else ('completed' if a.status == 'approved' else 'cancelled') }}">{{ a.status|capitalize }}</span></h2>
+  <p>{{ a.email }} · {{ a.phone }}<span class="muted"> · applied {{ a.created_at[:10] }}</span></p>
+  {% if a.address %}
+  <dl>
+    <dt>Lives in</dt><dd>{{ a.address }}</dd>
+    <dt>Home</dt><dd>{{ housing.get(a.housing, a.housing) }}{% if a.housing == 'rented' %} · landlord {{ 'allows pets' if a.landlord_ok == 'yes' else 'has not confirmed pets are allowed' }}{% endif %}</dd>
+    <dt>Steady income</dt><dd>{{ 'Yes' if a.income_stable == 'yes' else 'No' }}</dd>
+    <dt>Had pets before</dt><dd>{{ 'Yes' if a.had_pets == 'yes' else 'No, first pet' }}{% if a.past_pets %} · {{ a.past_pets }}{% endif %}</dd>
+    <dt>Pet alone</dt><dd>About {{ a.hours_alone }} hour{{ 's' if a.hours_alone != 1 }} a day</dd>
+    <dt>Household agrees</dt><dd>{{ 'Yes' if a.household_agrees == 'yes' else 'Not yet' }}</dd>
+  </dl>
+  {% endif %}
+  <p><strong>Why they want to adopt:</strong> {{ a.message or 'No message provided.' }}</p>
+  {% if a.status == 'pending' %}
+    {% if concerns %}<div class="notice"><strong>Worth checking before you approve</strong><ul>{% for c in concerns %}<li>{{ c }}</li>{% endfor %}</ul></div>
+    {% else %}<p class="muted">Nothing stands out in their answers. Meet them and see the home before you decide.</p>{% endif %}
+    <form method="post" action="{{ url_for('adoption_application_action', application_id=a.id, action='approve') }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn">Approve &amp; transfer pet</button></form>
+    <form method="post" action="{{ url_for('adoption_application_action', application_id=a.id, action='decline') }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn secondary">Decline</button></form>
+  {% endif %}
+</div>
+{% else %}<div class="card"><p class="muted">No applications yet.</p></div>{% endfor %}
 {% endblock %}

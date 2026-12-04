@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}Adoption complete - PetID{% endblock %}{% block content %}
+<div class="card hero">
+  <h1>🎉 Congratulations!</h1>
+  {% if a.photo %}<img class="pet-photo" src="{{ url_for('uploaded_file', filename=a.photo) }}" alt="{{ a.pet_name }}">{% endif %}
+  {% if is_new_owner %}
+    <h2>{{ a.pet_name }} is now your pet</h2>
+    <p>{{ a.giver_name or 'The caretaker' }} approved your application. {{ a.pet_name }} has been transferred to your PetID account, with its health records and QR tag.</p>
+    {% if a.giver_phone %}<p>To arrange the handover, contact {{ a.giver_name }} on <strong>{{ a.giver_phone }}</strong>.</p>{% endif %}
+    <p class="muted">Take {{ a.pet_name }} to a vet soon for a check-up, and update the contact details on the QR tag to your own.</p>
+    <a class="btn" href="{{ url_for('manage', pet_id=a.pet_id) }}">Open {{ a.pet_name }}'s page</a>
+    <a class="btn secondary" href="{{ url_for('dashboard') }}">My pets</a>
+  {% else %}
+    <h2>{{ a.pet_name }} has been transferred to {{ a.adopter_name }}</h2>
+    <p>Thank you for giving {{ a.pet_name }} a new home. {{ a.pet_name }} now belongs to <strong>{{ a.adopter_name }}</strong>'s PetID account, and your other applicants were told the pet is no longer available.</p>
+    <p>To arrange the handover, contact {{ a.adopter_name }} on <strong>{{ a.adopter_phone }}</strong> or at {{ a.adopter_email }}.</p>
+    <a class="btn" href="{{ url_for('dashboard') }}">Back to my pets</a>
+    <a class="btn secondary" href="{{ url_for('adoption_list') }}">See other pets for adoption</a>
+  {% endif %}
+</div>
+{% endblock %}

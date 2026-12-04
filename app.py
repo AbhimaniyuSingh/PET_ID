@@ -934,33 +934,110 @@ def toggle_adoption(pet_id):
     return redirect(url_for("manage", pet_id=pet_id))
 
 
-@app.route("/adopt/<int:pet_id>/apply", methods=["POST"])
+HOUSING = {"own": "I own my home", "rented": "I rent my home", "family": "I live with my family"}
+
+
+def _adoption_form(form):
+    """Validate the adopter questionnaire. Returns (values, error_message)."""
+    def text(key, limit=200):
+        return form.get(key, "").strip()[:limit]
+    values = dict(address=text("address"), housing=text("housing"), landlord_ok=text("landlord_ok"),
+                  income_stable=text("income_stable"), had_pets=text("had_pets"), past_pets=text("past_pets", 300),
+                  household_agrees=text("household_agrees"), message=text("message", 1000))
+    try:
+        values["hours_alone"] = int(text("hours_alone", 3))
+    except ValueError:
+        values["hours_alone"] = None
+    error = None
+    if len(values["address"]) < 5:
+        error = "Tell us where you live (area and city)."
+    elif values["housing"] not in HOUSING:
+        error = "Choose your housing situation."
+    elif values["housing"] == "rented" and values["landlord_ok"] not in ("yes", "no"):
+        error = "Tell us whether your landlord allows pets."
+    elif values["income_stable"] not in ("yes", "no"):
+        error = "Tell us whether you have a steady source of income."
+    elif values["had_pets"] not in ("yes", "no"):
+        error = "Tell us whether you have had pets before."
+    elif values["had_pets"] == "yes" and len(values["past_pets"]) < 3:
+        error = "Tell us briefly which pets you had and what happened to them."
+    elif values["hours_alone"] is None or not 0 <= values["hours_alone"] <= 24:
+        error = "Enter how many hours a day the pet would be alone (0 to 24)."
+    elif values["household_agrees"] not in ("yes", "no"):
+        error = "Tell us whether everyone at home agrees to the adoption."
+    elif form.get("vet_commit") != "on":
+        error = "Please confirm you will provide food, vaccinations and vet care."
+    elif len(values["message"]) < 20:
+        error = "Write a few sentences about why you want to adopt this pet."
+    if values["housing"] != "rented":
+        values["landlord_ok"] = ""
+    if values["had_pets"] != "yes":
+        values["past_pets"] = ""
+    return values, error
+
+
+def _adoption_concerns(a):
+    """Points the caretaker may want to check before approving. A guide, not an automatic rule."""
+    if not a["address"]:
+        return ["This application was sent before the questionnaire existed. Ask the applicant for details."]
+    notes = []
+    if a["housing"] == "rented" and a["landlord_ok"] != "yes":
+        notes.append("Rents their home and has not confirmed the landlord allows pets.")
+    if a["income_stable"] != "yes":
+        notes.append("No steady income reported. Ask how they will cover food and vet costs.")
+    if a["had_pets"] != "yes":
+        notes.append("First-time pet owner.")
+    if (a["hours_alone"] or 0) > 8:
+        notes.append(f"The pet would be alone about {a['hours_alone']} hours a day.")
+    if a["household_agrees"] != "yes":
+        notes.append("Not everyone at home has agreed to the adoption.")
+    return notes
+
+
+@app.route("/adopt/<int:pet_id>/apply", methods=["GET", "POST"])
 @login_required
 def adoption_apply(pet_id):
-    user = current_user()
-    pet = get_db().execute("SELECT * FROM pets WHERE id=? AND adoption_status=1", (pet_id,)).fetchone()
+    db, user = get_db(), current_user()
+    pet = db.execute("SELECT p.*, u.name AS owner_name, u.email AS owner_email FROM pets p "
+                     "JOIN users u ON u.id = p.user_id WHERE p.id = ? AND p.adoption_status = 1", (pet_id,)).fetchone()
     if not pet:
         abort(404)
     if pet["user_id"] == user["id"]:
         flash("You cannot apply to adopt your own pet.", "error")
-    else:
-        try:
-            get_db().execute("INSERT INTO adoption_applications (pet_id, applicant_id, message, created_at) VALUES (?,?,?,?)",
-                             (pet_id, user["id"], request.form.get("message", "")[:1000], now_iso()))
-            get_db().commit()
-            _award(user["id"], "Adoption application", 5, pet["name"])
-            flash("Your adoption application was sent to the caretaker.", "ok")
-        except Exception:
-            flash("You have already applied for this pet.", "error")
-    return redirect(url_for("adoption_list"))
+        return redirect(url_for("adoption_list"))
+    if db.execute("SELECT 1 FROM adoption_applications WHERE pet_id = ? AND applicant_id = ?",
+                  (pet_id, user["id"])).fetchone():
+        flash("You have already applied for this pet.", "error")
+        return redirect(url_for("adoption_list"))
+    if request.method == "POST":
+        v, error = _adoption_form(request.form)
+        if error:
+            flash(error, "error")
+            return render_template("adopt_apply.html", pet=pet, housing=HOUSING, form=request.form), 400
+        db.execute("INSERT INTO adoption_applications (pet_id, applicant_id, message, address, housing, landlord_ok, "
+                   "income_stable, had_pets, past_pets, hours_alone, household_agrees, created_at) "
+                   "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (pet_id, user["id"], v["message"], v["address"], v["housing"], v["landlord_ok"], v["income_stable"],
+                    v["had_pets"], v["past_pets"], v["hours_alone"], v["household_agrees"], now_iso()))
+        db.commit()
+        _award(user["id"], "Adoption application", 5, pet["name"])
+        notify.notify_async(pet["owner_email"], [], f"PetID: new adoption application for {pet['name']}",
+                            f"{user['name']} applied to adopt {pet['name']}. Log in to PetID, open the pet and choose "
+                            f"'View adoption applications' to read their answers.")
+        flash("Your adoption application was sent to the caretaker.", "ok")
+        return redirect(url_for("adoption_list"))
+    return render_template("adopt_apply.html", pet=pet, housing=HOUSING, form={})
 
 
 @app.route("/pets/<int:pet_id>/applications")
 @login_required
 def adoption_applications(pet_id):
     pet = get_my_pet(pet_id)
-    rows = get_db().execute("SELECT a.*, u.name, u.email, u.phone FROM adoption_applications a JOIN users u ON u.id=a.applicant_id WHERE a.pet_id=? ORDER BY a.id DESC", (pet_id,)).fetchall()
-    return render_template("applications.html", pet=pet, applications=rows)
+    rows = get_db().execute("SELECT a.*, u.name, u.email, u.phone FROM adoption_applications a "
+                            "JOIN users u ON u.id = a.applicant_id WHERE a.pet_id = ? ORDER BY a.id DESC",
+                            (pet_id,)).fetchall()
+    return render_template("applications.html", pet=pet, applications=[(r, _adoption_concerns(r)) for r in rows],
+                           housing=HOUSING)
 
 
 @app.route("/adoption-application/<int:application_id>/<action>", methods=["POST"])
@@ -968,24 +1045,58 @@ def adoption_applications(pet_id):
 def adoption_application_action(application_id, action):
     if action not in ("approve", "decline"):
         abort(404)
-    db = get_db()
-    row = db.execute("SELECT a.*, p.user_id, p.name AS pet_name FROM adoption_applications a JOIN pets p ON p.id=a.pet_id WHERE a.id=?", (application_id,)).fetchone()
+    db, me = get_db(), current_user()
+    row = db.execute("SELECT a.*, p.user_id, p.name AS pet_name, au.name AS applicant_name, au.email AS applicant_email "
+                     "FROM adoption_applications a JOIN pets p ON p.id = a.pet_id "
+                     "JOIN users au ON au.id = a.applicant_id WHERE a.id = ?", (application_id,)).fetchone()
     if not row:
         abort(404)
-    if row["user_id"] != current_user()["id"] and current_user()["role"] != "admin":
+    if row["user_id"] != me["id"] and me["role"] != "admin":
         abort(403)
-    db.execute("UPDATE adoption_applications SET status=? WHERE id=?", ("approved" if action == "approve" else "declined", application_id))
-    if action == "approve":
-        applicant = db.execute("SELECT name FROM users WHERE id=?", (row["applicant_id"],)).fetchone()
-        db.execute("INSERT INTO ownership_history (pet_id, previous_owner, new_owner, changed_at) VALUES (?,?,?,?)",
-                   (row["pet_id"], current_user()["name"], applicant["name"], now_iso()))
-        db.execute("UPDATE pets SET user_id=?, adoption_status=0 WHERE id=?", (row["applicant_id"], row["pet_id"]))
-        db.execute("UPDATE adoption_applications SET status='closed' WHERE pet_id=? AND id!=? AND status='pending'", (row["pet_id"], application_id))
+    back = redirect(url_for("adoption_applications", pet_id=row["pet_id"]) if row["user_id"] == me["id"]
+                    else url_for("admin"))
+    if row["status"] != "pending":
+        flash("This application was already handled.", "error")
+        return back
+    decided = (now_iso(), me["id"], application_id)
+    if action == "decline":
+        db.execute("UPDATE adoption_applications SET status = 'declined', decided_at = ?, decided_by = ? WHERE id = ?", decided)
+        db.commit()
+        notify.notify_async(row["applicant_email"], [], f"PetID: update on your application for {row['pet_name']}",
+                            f"Thank you for applying to adopt {row['pet_name']}. The caretaker chose another option this time. "
+                            f"There are more pets waiting under Adopt.")
+        flash("Application declined.", "ok")
+        return back
+    db.execute("UPDATE adoption_applications SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?", decided)
+    db.execute("INSERT INTO ownership_history (pet_id, previous_owner, new_owner, changed_at) VALUES (?,?,?,?)",
+               (row["pet_id"], me["name"], row["applicant_name"], now_iso()))
+    db.execute("UPDATE pets SET user_id = ?, adoption_status = 0 WHERE id = ?", (row["applicant_id"], row["pet_id"]))
+    db.execute("UPDATE adoption_applications SET status = 'closed' WHERE pet_id = ? AND id != ? AND status = 'pending'",
+               (row["pet_id"], application_id))
     db.commit()
-    if action == "approve":
-        _award(row["applicant_id"], "Adoption approved", 25, row["pet_name"])
-    flash("Application updated." if action == "decline" else "Adoption approved and pet transferred.", "ok")
-    return redirect(url_for("adoption_applications", pet_id=row["pet_id"]))
+    _award(row["applicant_id"], "Adoption approved", 25, row["pet_name"])
+    notify.notify_async(row["applicant_email"], [], f"PetID: congratulations, {row['pet_name']} is yours!",
+                        f"{me['name']} approved your adoption application and {row['pet_name']} has been transferred to "
+                        f"your PetID account. Log in and open your dashboard to see the pet, its health card and QR tag.")
+    return redirect(url_for("adoption_transferred", application_id=application_id))
+
+
+@app.route("/adopt/transferred/<int:application_id>")
+@login_required
+def adoption_transferred(application_id):
+    """Congratulations page shown to the previous caretaker and the new owner after an approval."""
+    me = current_user()
+    row = get_db().execute(
+        "SELECT a.*, p.name AS pet_name, p.species, p.photo, au.name AS adopter_name, au.phone AS adopter_phone, "
+        "au.email AS adopter_email, du.name AS giver_name, du.phone AS giver_phone "
+        "FROM adoption_applications a JOIN pets p ON p.id = a.pet_id JOIN users au ON au.id = a.applicant_id "
+        "LEFT JOIN users du ON du.id = a.decided_by WHERE a.id = ? AND a.status = 'approved'",
+        (application_id,)).fetchone()
+    if not row:
+        abort(404)
+    if me["id"] not in (row["applicant_id"], row["decided_by"]) and me["role"] != "admin":
+        abort(403)
+    return render_template("adopt_done.html", a=row, is_new_owner=(me["id"] == row["applicant_id"]))
 
 
 @app.route("/emergency/<public_id>")

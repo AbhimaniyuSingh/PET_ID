@@ -1,0 +1,69 @@
+{% extends "base.html" %}{% block title %}Apply to adopt {{ pet.name }} - PetID{% endblock %}{% block content %}
+<p><a href="{{ url_for('adoption_list') }}">Back to adoption</a></p>
+<h1>Apply to adopt {{ pet.name }}</h1>
+<div class="card">
+  {% if pet.photo %}<img class="pet-photo" src="{{ url_for('uploaded_file', filename=pet.photo) }}" alt="{{ pet.name }}">{% endif %}
+  <p><strong>{{ pet.name }}</strong> · {{ pet.species }}{% if pet.breed %} · {{ pet.breed }}{% endif %}<span class="muted"> · {{ pet.area }}, {{ pet.city }}</span></p>
+  <p class="muted">The caretaker, {{ pet.owner_name.split(' ')[0] }}, reads your answers to decide whether this is the right home. Your answers are shown only to the caretaker and to PetID admins.</p>
+</div>
+<form method="post" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>About your home</h2>
+  <label for="address">Where do you live? (area and city)</label>
+  <input id="address" name="address" maxlength="200" required value="{{ form.get('address', '') }}" placeholder="e.g. Gandhi Nagar, Jammu">
+  <label for="housing">Your home</label>
+  <select id="housing" name="housing" required>
+    <option value="">Choose</option>
+    {% for key, text in housing.items() %}<option value="{{ key }}" {{ 'selected' if form.get('housing') == key }}>{{ text }}</option>{% endfor %}
+  </select>
+  <div id="landlord-box" {% if form.get('housing') != 'rented' %}hidden{% endif %}>
+    <label for="landlord_ok">Does your landlord allow pets?</label>
+    <select id="landlord_ok" name="landlord_ok">
+      <option value="">Choose</option>
+      <option value="yes" {{ 'selected' if form.get('landlord_ok') == 'yes' }}>Yes</option>
+      <option value="no" {{ 'selected' if form.get('landlord_ok') == 'no' }}>No or not sure</option>
+    </select>
+  </div>
+  <div class="row">
+    <div><label for="hours">Hours a day the pet would be alone</label>
+      <input id="hours" name="hours_alone" inputmode="numeric" maxlength="2" required value="{{ form.get('hours_alone', '') }}" placeholder="e.g. 4"></div>
+    <div><label for="agrees">Does everyone at home agree to the adoption?</label>
+      <select id="agrees" name="household_agrees" required>
+        <option value="">Choose</option>
+        <option value="yes" {{ 'selected' if form.get('household_agrees') == 'yes' }}>Yes</option>
+        <option value="no" {{ 'selected' if form.get('household_agrees') == 'no' }}>Not yet</option>
+      </select></div>
+  </div>
+  <h2 style="margin-top:18px">Money and experience</h2>
+  <label for="income">Do you have a steady source of income?</label>
+  <select id="income" name="income_stable" required>
+    <option value="">Choose</option>
+    <option value="yes" {{ 'selected' if form.get('income_stable') == 'yes' }}>Yes, I have steady income or support</option>
+    <option value="no" {{ 'selected' if form.get('income_stable') == 'no' }}>No, not at the moment</option>
+  </select>
+  <p class="muted">You don't need to share an amount. A pet needs food and vet care throughout its life, so the caretaker wants to know you can provide it.</p>
+  <label for="had">Have you had pets before?</label>
+  <select id="had" name="had_pets" required>
+    <option value="">Choose</option>
+    <option value="yes" {{ 'selected' if form.get('had_pets') == 'yes' }}>Yes</option>
+    <option value="no" {{ 'selected' if form.get('had_pets') == 'no' }}>No, this would be my first</option>
+  </select>
+  <div id="past-box" {% if form.get('had_pets') != 'yes' %}hidden{% endif %}>
+    <label for="past">Which pets, and what happened to them?</label>
+    <textarea id="past" name="past_pets" maxlength="300" placeholder="e.g. A Labrador for 9 years, passed away last year">{{ form.get('past_pets', '') }}</textarea>
+  </div>
+  <label for="message">Why do you want to adopt {{ pet.name }}?</label>
+  <textarea id="message" name="message" maxlength="1000" required placeholder="Tell the caretaker about your plans, your daily routine and how you will care for the pet">{{ form.get('message', '') }}</textarea>
+  <label class="check"><input type="checkbox" name="vet_commit" {{ 'checked' if form.get('vet_commit') }}> I will provide food, vaccinations and regular vet care for {{ pet.name }}.</label>
+  <button class="btn" type="submit">Send application</button>
+  <a class="btn secondary" href="{{ url_for('adoption_list') }}">Cancel</a>
+</form>
+<script>
+  document.getElementById('housing').addEventListener('change', function () {
+    document.getElementById('landlord-box').hidden = this.value !== 'rented';
+  });
+  document.getElementById('had').addEventListener('change', function () {
+    document.getElementById('past-box').hidden = this.value !== 'yes';
+  });
+</script>
+{% endblock %}

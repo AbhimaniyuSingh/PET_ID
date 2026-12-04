@@ -206,5 +206,11 @@ def init_db():
     pet_cols = {r[1] for r in conn.execute("PRAGMA table_info(pets)")}
     if "adoption_status" not in pet_cols:
         conn.execute("ALTER TABLE pets ADD COLUMN adoption_status INTEGER DEFAULT 0")
+    app_cols = {r[1] for r in conn.execute("PRAGMA table_info(adoption_applications)")}
+    for col, kind in (("address", "TEXT"), ("housing", "TEXT"), ("landlord_ok", "TEXT"), ("income_stable", "TEXT"),
+                      ("had_pets", "TEXT"), ("past_pets", "TEXT"), ("hours_alone", "INTEGER"),
+                      ("household_agrees", "TEXT"), ("decided_by", "INTEGER"), ("decided_at", "TEXT")):
+        if col not in app_cols:
+            conn.execute(f"ALTER TABLE adoption_applications ADD COLUMN {col} {kind}")
     conn.commit()
     conn.close()

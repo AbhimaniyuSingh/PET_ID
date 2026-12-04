@@ -129,3 +129,15 @@ Pet owners can book help for their pets under **Services**.
 
 Tables added: `service_providers`, `provider_services`, `service_bookings`, `service_reviews`. They are created
 automatically on start-up, and existing data is kept.
+
+## Adoption: questionnaire and transfer
+
+- To adopt, a signed-in user fills in a short form: where they live, whether they own or rent (and whether the
+  landlord allows pets), whether they have a steady income (no amount is asked), whether they have had pets
+  before, how many hours a day the pet would be alone, whether everyone at home agrees, a promise to provide
+  food and vet care, and why they want to adopt. Answers are visible only to the pet's caretaker and admins.
+- The caretaker sees every answer plus a short "Worth checking before you approve" list (for example: renting
+  without landlord permission, no steady income, first-time owner, long hours alone). It is a guide, not an
+  automatic rule: the caretaker decides.
+- Approving transfers the pet to the applicant, closes other pending applications, records the change in the
+  ownership history, emails the new owner, and shows a congratulations page to both people.
