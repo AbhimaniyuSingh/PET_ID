@@ -17,7 +17,8 @@
   <a class="btn secondary" href="{{ url_for('pet_passport', public_id=pet.public_id) }}">Digital passport</a>
   <a class="btn secondary" href="{{ url_for('emergency_pet', public_id=pet.public_id) }}">Emergency mode</a>
   <a class="btn secondary" href="{{ url_for('pet_health', pet_id=pet.id) }}">Health tracker</a>
-  <a class="btn secondary" href="{{ url_for('health_report_pdf', pet_id=pet.id) }}">Health summary PDF</a></p>
+  <a class="btn secondary" href="{{ url_for('health_report_pdf', pet_id=pet.id) }}">Health summary PDF</a>
+  <a class="btn secondary" href="{{ url_for('services.browse') }}">Find a walker or trainer</a></p>
 </div>
 
 <div class="card">

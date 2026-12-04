@@ -1,0 +1,48 @@
+{% extends "base.html" %}{% block title %}Offer pet services - PetID{% endblock %}{% block content %}
+<h1>{{ 'Edit your provider profile' if provider else 'Offer your services' }}</h1>
+<p class="muted">Choose what you offer and your price per session. {% if not provider %}An admin approves new profiles before they appear in Services.{% endif %}</p>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card">
+    <h2>About you</h2>
+    <label for="dn">Your name or business name</label>
+    <input id="dn" name="display_name" maxlength="60" required value="{{ form.get('display_name') if form else (provider.display_name if provider else '') }}">
+    <div class="row">
+      <div><label for="city">City</label>
+        <input id="city" name="city" list="cities" maxlength="60" required value="{{ form.get('city') if form else (provider.city if provider else '') }}">
+        <datalist id="cities">{% for c in cities %}<option value="{{ c }}">{% endfor %}</datalist></div>
+      <div><label for="area">Area you cover (optional)</label>
+        <input id="area" name="area" maxlength="80" value="{{ form.get('area') if form else (provider.area or '' if provider else '') }}"></div>
+    </div>
+    <label for="yrs">Years of experience</label>
+    <input id="yrs" name="experience_years" inputmode="numeric" value="{{ form.get('experience_years') if form else (provider.experience_years if provider else 0) }}">
+    <label for="bio">About your service</label>
+    <textarea id="bio" name="bio" maxlength="600" placeholder="Training methods, walking routes, certifications, what pets you love working with">{{ form.get('bio') if form else (provider.bio or '' if provider else '') }}</textarea>
+    <label>Pets you work with</label>
+    {% set picked = form.getlist('pet_types') if form else (provider.pet_types.split(',') if provider else ['Dog']) %}
+    {% for sp in species %}<label class="check"><input type="checkbox" name="pet_types" value="{{ sp }}" {{ 'checked' if sp in picked }}> {{ sp }}</label>{% endfor %}
+  </div>
+  {% for key, v in types.items() %}
+  {% set on = (form.get('svc_' + key) == 'on') if form else (key in current) %}
+  {% set cur = current.get(key) %}
+  <div class="card">
+    <label class="check"><input type="checkbox" name="svc_{{ key }}" {{ 'checked' if on }}> <strong>{{ v[1] }} {{ v[0] }}</strong></label>
+    <div class="row">
+      <div><label>Price per session (₹)</label>
+        <input name="price_{{ key }}" inputmode="numeric" value="{{ form.get('price_' + key) if form else (cur.price if cur else '') }}"></div>
+      <div><label>Pets per time slot</label>
+        <input name="capacity_{{ key }}" inputmode="numeric" value="{{ form.get('capacity_' + key) if form else (cur.capacity if cur else 3) }}"></div>
+    </div>
+    {% if v[2]|length == 1 %}
+      <p class="muted">Time slot: {{ slot_labels[v[2][0]] }}</p>
+    {% else %}
+      {% set chosen = form.getlist('slots_' + key) if form else (cur.slots.split(',') if cur else []) %}
+      <label>Time slots</label>
+      {% for sl in v[2] %}<label class="check"><input type="checkbox" name="slots_{{ key }}" value="{{ sl }}" {{ 'checked' if sl in chosen }}> {{ slot_labels[sl] }}</label>{% endfor %}
+    {% endif %}
+  </div>
+  {% endfor %}
+  <button class="btn" type="submit">{{ 'Save changes' if provider else 'Submit profile' }}</button>
+  <a class="btn secondary" href="{{ url_for('services.browse') }}">Cancel</a>
+</form>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Service providers - PetID Admin{% endblock %}{% block content %}
+<h1>Service providers</h1>
+<p><a href="{{ url_for('admin') }}">Back to admin</a></p>
+{% for p in providers %}
+<div class="card">
+  <h2>{{ p.display_name }} <span class="badge {{ 'ok' if p.approved else 'soon' }}">{{ 'Approved' if p.approved else 'Awaiting approval' }}</span></h2>
+  <p>{{ p.area + ', ' if p.area }}{{ p.city }} · {{ p.email }} · {{ p.phone }}</p>
+  <p class="muted">Offers: {{ (p.types or 'nothing')|replace('_', ' ')|replace(',', ', ') }} · Works with: {{ p.pet_types.replace(',', ', ') }} · {{ p.experience_years }} yr experience</p>
+  {% if p.bio %}<p>{{ p.bio }}</p>{% endif %}
+  <form class="inline" method="post" action="{{ url_for('services.admin_provider_action', provider_id=p.id, action='suspend' if p.approved else 'approve') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn {{ 'secondary' if p.approved }}" type="submit">{{ 'Hide from Services' if p.approved else 'Approve' }}</button></form>
+</div>
+{% else %}<div class="card"><p class="muted">No providers have signed up yet.</p></div>{% endfor %}
+{% endblock %}

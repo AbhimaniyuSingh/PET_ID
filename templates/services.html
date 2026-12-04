@@ -1,0 +1,48 @@
+{% extends "base.html" %}{% block title %}Pet services - PetID{% endblock %}{% block content %}
+<h1>🐕 Pet services</h1>
+<p class="muted">Book a trainer, a morning or evening walker, a groomer, a sitter or a pet taxi. Every provider is approved by an admin before they are listed.</p>
+<p>
+  {% if current_user() %}
+    <a class="btn secondary" href="{{ url_for('services.my_bookings') }}">My bookings</a>
+    {% if provider %}<a class="btn secondary" href="{{ url_for('services.dashboard') }}">Provider dashboard</a>
+    {% else %}<a class="btn secondary" href="{{ url_for('services.become_provider') }}">Offer your services</a>{% endif %}
+  {% else %}
+    <a class="btn secondary" href="{{ url_for('login', next=url_for('services.browse')) }}">Log in to book or offer services</a>
+  {% endif %}
+</p>
+<form class="card" method="get" action="{{ url_for('services.browse') }}">
+  <div class="row3">
+    <div><label for="f-type">Service</label>
+      <select id="f-type" name="type"><option value="">All services</option>
+        {% for key, v in types.items() %}<option value="{{ key }}" {{ 'selected' if key == sel_type }}>{{ v[1] }} {{ v[0] }}</option>{% endfor %}
+      </select></div>
+    <div><label for="f-city">City</label>
+      <select id="f-city" name="city"><option value="">Any city</option>
+        {% for c in cities %}<option value="{{ c }}" {{ 'selected' if c|lower == sel_city|lower }}>{{ c }}</option>{% endfor %}
+      </select></div>
+    <div><label for="f-price">Max price per session (₹)</label>
+      <input id="f-price" name="max_price" inputmode="numeric" value="{{ max_price }}" placeholder="Any"></div>
+  </div>
+  <label for="f-sort">Sort by</label>
+  <select id="f-sort" name="sort"><option value="rating" {{ 'selected' if sort != 'price' }}>Best rated</option><option value="price" {{ 'selected' if sort == 'price' }}>Lowest price</option></select>
+  <button class="btn" type="submit">Search</button>
+  <a class="btn secondary" href="{{ url_for('services.browse') }}">Clear</a>
+</form>
+<div class="grid">
+{% for r in rows %}
+  <div class="card">
+    <h2>{{ service_icon(r.service_type) }} {{ service_label(r.service_type) }}</h2>
+    <p><a href="{{ url_for('services.provider_page', provider_id=r.provider_id) }}"><strong>{{ r.display_name }}</strong></a>
+      <span class="muted"> · {{ r.area + ', ' if r.area }}{{ r.city }}</span></p>
+    <p><span class="price">₹{{ r.price }}</span> <span class="muted">per session</span>
+      {% if r.avg_rating %}<span class="stars" title="{{ r.review_count }} review(s)">★ {{ '%.1f'|format(r.avg_rating) }}</span><span class="muted"> ({{ r.review_count }})</span>
+      {% else %}<span class="muted"> · No reviews yet</span>{% endif %}</p>
+    <p class="muted">{% for s in r.slots.split(',') %}{{ s|capitalize }}{{ ', ' if not loop.last }}{% endfor %}{% if r.experience_years %} · {{ r.experience_years }} yr experience{% endif %}</p>
+    {% if r.bio %}<p>{{ r.bio[:140] }}{{ '…' if r.bio|length > 140 }}</p>{% endif %}
+    <a class="btn" href="{{ url_for('services.provider_page', provider_id=r.provider_id) }}">View and book</a>
+  </div>
+{% else %}
+  <div class="card"><p class="muted">No providers match yet. Try another city or service, or offer the service yourself.</p></div>
+{% endfor %}
+</div>
+{% endblock %}

@@ -779,6 +779,9 @@ def admin():
         "Currently lost": one("SELECT COUNT(*) FROM pets WHERE lost = 1"),
         "Open found reports": one("SELECT COUNT(*) FROM found_reports WHERE status = 'open'"),
         "Adoption listings": one("SELECT COUNT(*) FROM pets WHERE adoption_status = 1"),
+        "Service providers": one("SELECT COUNT(*) FROM service_providers WHERE approved = 1"),
+        "Providers awaiting approval": one("SELECT COUNT(*) FROM service_providers WHERE approved = 0"),
+        "Service bookings": one("SELECT COUNT(*) FROM service_bookings"),
     }
     lost = db.execute("SELECT p.name, p.city, u.email FROM pets p JOIN users u ON u.id = p.user_id "
                       "WHERE p.lost = 1 ORDER BY p.id DESC LIMIT 50").fetchall()
@@ -1077,6 +1080,9 @@ def tasks_reminders():
         abort(403)
     return jsonify(sent=tasks.run_reminders(get_db()))
 
+
+from services import bp as services_bp          # noqa: E402  (pet services marketplace)
+app.register_blueprint(services_bp)
 
 init_db()
 if os.environ.get("ENABLE_SCHEDULER") == "1":       # for hosts running a single worker

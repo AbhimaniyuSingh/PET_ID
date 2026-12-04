@@ -2,6 +2,7 @@
 {% block title %}Admin - PetID{% endblock %}
 {% block content %}
 <h1>Admin dashboard</h1>
+<p><a class="btn secondary" href="{{ url_for('services.admin_providers') }}">Review service providers</a></p>
 <div class="stats">
   {% for label, value in stats.items() %}<div class="stat"><div class="stat-n">{{ value }}</div><div class="muted">{{ label }}</div></div>{% endfor %}
 </div>

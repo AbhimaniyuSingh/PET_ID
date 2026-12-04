@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% block title %}{{ provider.display_name }} - PetID Services{% endblock %}{% block content %}
+<p><a href="{{ url_for('services.browse') }}">Back to services</a></p>
+<h1>{{ provider.display_name }}</h1>
+{% if not provider.approved %}<div class="notice">Awaiting admin approval. Only you and admins can see this page.</div>{% endif %}
+<div class="card">
+  <p><strong>{{ provider.area + ', ' if provider.area }}{{ provider.city }}</strong>
+    {% if avg %}<span class="stars"> ★ {{ avg }}</span><span class="muted"> ({{ count }} review{{ 's' if count != 1 }})</span>{% else %}<span class="muted"> · No reviews yet</span>{% endif %}</p>
+  <p class="muted">Works with: {{ provider.pet_types.replace(',', ', ') }}{% if provider.experience_years %} · {{ provider.experience_years }} years of experience{% endif %}</p>
+  {% if provider.bio %}<p>{{ provider.bio }}</p>{% endif %}
+  {% if is_mine %}<a class="btn secondary" href="{{ url_for('services.become_provider') }}">Edit my profile</a>{% endif %}
+</div>
+{% for s in services %}
+<div class="card">
+  <h2>{{ service_icon(s.service_type) }} {{ service_label(s.service_type) }} · ₹{{ s.price }} <span class="muted">per session</span></h2>
+  <p class="muted">Available: {% for x in s.slots.split(',') %}{{ slot_labels[x] }}{{ ', ' if not loop.last }}{% endfor %}</p>
+  {% if is_mine %}
+  {% elif not current_user() %}
+    <a class="btn" href="{{ url_for('login', next=request.path) }}">Log in to book</a>
+  {% elif not provider.approved or not provider.active %}
+    <p class="muted">This provider isn't taking requests right now.</p>
+  {% elif not pets %}
+    <p class="muted">Register a pet first. <a href="{{ url_for('pet_new') }}">Add a pet</a></p>
+  {% else %}
+  <details><summary class="btn">Book {{ service_label(s.service_type)|lower }}</summary>
+    <form method="post" action="{{ url_for('services.book', provider_id=provider.id, service_type=s.service_type) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row">
+        <div><label>Pet</label><select name="pet_id" required>{% for p in pets %}<option value="{{ p.id }}">{{ p.name }} ({{ p.species }})</option>{% endfor %}</select></div>
+        <div><label>Date</label><input type="date" name="booking_date" min="{{ today }}" max="{{ max_date }}" value="{{ today }}" required></div>
+      </div>
+      <div class="row">
+        <div><label>Time slot</label><select name="slot" required>{% for x in s.slots.split(',') %}<option value="{{ x }}">{{ slot_labels[x] }}</option>{% endfor %}</select></div>
+        {% if s.service_type in repeatable %}
+        <div><label>Repeat daily for</label><select name="repeat_days">
+          <option value="1">Just this day</option>{% for n in [3, 5, 7, 14] %}<option value="{{ n }}">{{ n }} days in a row</option>{% endfor %}</select></div>
+        {% endif %}
+      </div>
+      <label>Notes for the provider (optional)</label>
+      <textarea name="notes" maxlength="500" placeholder="Pick-up address, how your pet behaves, anything they should know"></textarea>
+      <p class="muted">Your phone number and your pet's medical notes are shared only after the provider accepts.</p>
+      <button class="btn" type="submit">Send request</button>
+    </form>
+  </details>
+  {% endif %}
+</div>
+{% endfor %}
+<div class="card"><h2>Reviews</h2>
+  {% for r in reviews %}<div class="report"><span class="stars">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</span> <strong>{{ r.name.split(' ')[0] }}</strong> <span class="muted">{{ r.created_at[:10] }}</span>
+    {% if r.comment %}<p>{{ r.comment }}</p>{% endif %}</div>
+  {% else %}<p class="muted">No reviews yet. Reviews appear after a completed booking.</p>{% endfor %}
+</div>
+{% endblock %}

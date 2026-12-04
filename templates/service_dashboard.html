@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% block title %}Provider dashboard - PetID{% endblock %}{% block content %}
+<h1>Provider dashboard</h1>
+{% if not provider.approved %}<div class="notice">Your profile is waiting for admin approval. It isn't listed in Services yet.</div>
+{% elif not provider.active %}<div class="notice">New requests are paused. Owners can't book you until you resume.</div>{% endif %}
+<div class="stats">
+  <div class="stat"><div class="stat-n">₹{{ month_total }}</div><div class="muted">Earned this month ({{ month_count }} sessions)</div></div>
+  <div class="stat"><div class="stat-n">₹{{ all_total }}</div><div class="muted">Earned in total ({{ all_count }} sessions)</div></div>
+  <div class="stat"><div class="stat-n">{{ ('★ ' ~ avg) if avg else '–' }}</div><div class="muted">{{ count }} review{{ 's' if count != 1 }}</div></div>
+</div>
+<div>
+  <a class="btn secondary" href="{{ url_for('services.provider_page', provider_id=provider.id) }}">View my public page</a>
+  <a class="btn secondary" href="{{ url_for('services.become_provider') }}">Edit profile and prices</a>
+  <form class="inline" method="post" action="{{ url_for('services.toggle_active') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn secondary" type="submit">{{ 'Pause new requests' if provider.active else 'Resume new requests' }}</button></form>
+</div>
+<div class="card"><h2>New requests</h2>
+{% for b in pending %}
+  <div class="report">
+    <strong>{{ b.pet_name }}</strong> ({{ b.species }}) · {{ service_label(b.service_type) }} · {{ b.booking_date }} · {{ slot_labels[b.slot] }} · ₹{{ b.price }}
+    {% if b.series_id %}<span class="muted"> · repeat booking</span>{% endif %}
+    <p class="muted">From {{ b.owner_name.split(' ')[0] }}. Temperament: {{ b.temperament or 'not provided' }}.{% if b.notes %} Note: {{ b.notes }}{% endif %}</p>
+    <form class="inline" method="post" action="{{ url_for('services.booking_action', booking_id=b.id, action='accept') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Accept</button></form>
+    <form class="inline" method="post" action="{{ url_for('services.booking_action', booking_id=b.id, action='decline') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn secondary" type="submit">Decline</button></form>
+  </div>
+{% else %}<p class="muted">No new requests.</p>{% endfor %}
+</div>
+<div class="card"><h2>Accepted bookings</h2>
+{% for b in accepted %}
+  <div class="report">
+    <strong>{{ b.pet_name }}</strong> ({{ b.species }}) · {{ service_label(b.service_type) }} · {{ b.booking_date }} · {{ slot_labels[b.slot] }}
+    <p>Owner: {{ b.owner_name }} · <strong>{{ b.owner_phone }}</strong>{% if b.pet_area %} · {{ b.pet_area }}{% endif %}</p>
+    <p class="muted">Temperament: {{ b.temperament or 'not provided' }} · Medical: {{ b.medical_notes or 'none noted' }} · Food: {{ b.food_notes or 'none noted' }}</p>
+    {% if b.notes %}<p class="muted">Owner's note: {{ b.notes }}</p>{% endif %}
+    {% if b.booking_date <= today %}
+    <form method="post" action="{{ url_for('services.booking_action', booking_id=b.id, action='complete') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Session note for the owner (optional)</label>
+      <textarea name="note" maxlength="500" placeholder="e.g. 30 minute walk, drank water, was calm around other dogs"></textarea>
+      <button class="btn" type="submit">Mark completed</button></form>
+    {% else %}<p class="muted">You can mark this completed on {{ b.booking_date }}.</p>{% endif %}
+    <form class="inline" method="post" action="{{ url_for('services.booking_action', booking_id=b.id, action='cancel') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn secondary" type="submit">Cancel</button></form>
+  </div>
+{% else %}<p class="muted">No accepted bookings.</p>{% endfor %}
+</div>
+<div class="card"><h2>Recently completed</h2>
+{% for b in done %}<div class="report">{{ b.booking_date }} · {{ b.pet_name }} · {{ service_label(b.service_type) }} · ₹{{ b.price }}</div>
+{% else %}<p class="muted">Nothing completed yet.</p>{% endfor %}
+</div>
+{% endblock %}

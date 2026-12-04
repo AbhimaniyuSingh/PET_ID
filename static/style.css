@@ -64,3 +64,15 @@ main { max-width: 1040px; }
 .grid .card a { color: var(--accent); }
 .card form .row { margin-top: 4px; }
 .notice { line-height: 1.55; }
+
+/* --- Services --- */
+.price { font-weight:700; font-size:1.1rem; }
+.stars { color:#d98a00; font-weight:600; }
+.badge.st-requested { background:#fff3e0; color:var(--warn); }
+.badge.st-accepted { background:#e3f2fd; color:#1565c0; }
+.badge.st-completed { background:#e8f5e9; color:var(--ok); }
+.badge.st-declined, .badge.st-cancelled { background:#ffebee; color:var(--bad); }
+details > summary { list-style:none; cursor:pointer; display:inline-block; }
+details > summary::-webkit-details-marker { display:none; }
+details[open] > summary { margin-bottom:6px; }
+form.inline { display:inline; }

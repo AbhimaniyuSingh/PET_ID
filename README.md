@@ -110,3 +110,22 @@ The existing test suite covers accounts, ownership checks, CSRF, scan alerts, GP
 
 ## Screenshots
 Add images to `docs/screenshots/` (see the README there) and link them here.
+
+## Pet services (trainers, walkers, groomers, sitters, pet taxis)
+
+Pet owners can book help for their pets under **Services**.
+
+- **Providers** sign up with *Offer your services*: choose service types (personal trainer, morning walker,
+  evening walker, groomer, pet sitter, pet taxi), a price per session, time slots, the pets they work with and
+  how many pets they take per slot. An admin approves the profile (Admin > Review service providers) before
+  it is listed.
+- **Owners** filter by service, city and price, then book one of their pets for a date and time slot.
+  Walkers and sitters can be booked for several days in a row.
+- **Privacy:** until a booking is accepted the provider only sees the pet's name, species and temperament.
+  Phone numbers and medical or food notes are shared after acceptance.
+- **After the session** the provider marks it completed with a note for the owner (for example how long the
+  walk was), and the owner can leave a 1 to 5 star review. The provider dashboard shows earnings and ratings.
+- Prices are shown for information only. There is no payment integration: owner and provider settle directly.
+
+Tables added: `service_providers`, `provider_services`, `service_bookings`, `service_reviews`. They are created
+automatically on start-up, and existing data is kept.

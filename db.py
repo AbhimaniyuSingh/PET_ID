@@ -123,6 +123,47 @@ CREATE TABLE IF NOT EXISTS transfers (
     expires_at TEXT,
     status TEXT DEFAULT 'pending'               -- pending | accepted | cancelled
 );
+CREATE TABLE IF NOT EXISTS service_providers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    display_name TEXT NOT NULL,
+    city TEXT NOT NULL, area TEXT,
+    bio TEXT, experience_years INTEGER DEFAULT 0,
+    pet_types TEXT DEFAULT 'Dog',
+    approved INTEGER DEFAULT 0,                 -- admin must approve before the profile is listed
+    active INTEGER DEFAULT 1,                   -- provider can pause new requests
+    created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS provider_services (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+    service_type TEXT NOT NULL,
+    price INTEGER NOT NULL,                     -- rupees per session
+    slots TEXT NOT NULL,                        -- comma list: morning,afternoon,evening
+    capacity INTEGER DEFAULT 3,                 -- pets accepted per date and slot
+    UNIQUE (provider_id, service_type)
+);
+CREATE TABLE IF NOT EXISTS service_bookings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+    service_type TEXT NOT NULL,
+    price INTEGER NOT NULL,
+    booking_date TEXT NOT NULL, slot TEXT NOT NULL,
+    notes TEXT,
+    series_id TEXT,                             -- same value for a repeating booking
+    status TEXT DEFAULT 'requested',            -- requested | accepted | declined | completed | cancelled
+    provider_note TEXT,                         -- session log written by the provider
+    created_at TEXT, completed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS service_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    booking_id INTEGER UNIQUE NOT NULL REFERENCES service_bookings(id) ON DELETE CASCADE,
+    provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    rating INTEGER NOT NULL, comment TEXT, created_at TEXT
+);
 """
 
 

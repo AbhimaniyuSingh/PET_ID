@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block title %}My bookings - PetID{% endblock %}{% block content %}
+<h1>My bookings</h1>
+<p><a class="btn secondary" href="{{ url_for('services.browse') }}">Find a service</a></p>
+{% for b in rows %}
+<div class="card">
+  <h2>{{ service_icon(b.service_type) }} {{ service_label(b.service_type) }} for {{ b.pet_name }}
+    <span class="badge st-{{ b.status }}">{{ b.status|capitalize }}</span></h2>
+  <p><a href="{{ url_for('services.provider_page', provider_id=b.pid) }}">{{ b.display_name }}</a> · {{ b.booking_date }} · {{ slot_labels[b.slot] }} · ₹{{ b.price }}
+    {% if b.series_id %}<span class="muted"> · part of a repeat booking</span>{% endif %}</p>
+  {% if b.status in ('accepted', 'completed') %}<p>Provider phone: <strong>{{ b.provider_phone }}</strong></p>{% endif %}
+  {% if b.notes %}<p class="muted">Your note: {{ b.notes }}</p>{% endif %}
+  {% if b.provider_note %}<div class="notice"><strong>Session note:</strong> {{ b.provider_note }}</div>{% endif %}
+  {% if b.status in ('requested', 'accepted') and b.booking_date >= today %}
+  <form method="post" action="{{ url_for('services.booking_action', booking_id=b.id, action='cancel') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn secondary" type="submit">Cancel booking</button></form>
+  {% endif %}
+  {% if b.status == 'completed' %}
+    {% if b.review_rating %}<p class="stars">You rated this {{ '★' * b.review_rating }}{{ '☆' * (5 - b.review_rating) }}</p>
+    {% else %}
+    <details><summary class="btn secondary">Rate this session</summary>
+      <form method="post" action="{{ url_for('services.review', booking_id=b.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Rating</label>
+        <select name="rating" required><option value="">Choose</option>{% for n in [5, 4, 3, 2, 1] %}<option value="{{ n }}">{{ n }} star{{ 's' if n > 1 }}</option>{% endfor %}</select>
+        <label>Comment (optional)</label><textarea name="comment" maxlength="500"></textarea>
+        <button class="btn" type="submit">Post review</button>
+      </form></details>
+    {% endif %}
+  {% endif %}
+</div>
+{% else %}
+<div class="card"><p class="muted">No bookings yet. Browse Services and send your first request.</p></div>
+{% endfor %}
+{% endblock %}
