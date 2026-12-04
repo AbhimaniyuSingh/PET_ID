@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% block title %}Rescue Heroes - PetID{% endblock %}{% block content %}
+<h1>🏆 PetID Rescue Heroes</h1><p class="muted">Community points recognise reports and adoption participation. Points do not measure the value of an animal or the quality of care.</p><div class="card"><table><tr><th>Rank</th><th>Community member</th><th>Points</th><th>Actions</th></tr>{% for r in rows %}<tr><td>{{ loop.index }}</td><td>{{ r.name }}</td><td><strong>{{ r.score }}</strong></td><td>{{ r.actions }}</td></tr>{% else %}<tr><td colspan="4">No community contributions yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

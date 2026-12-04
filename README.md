@@ -24,6 +24,27 @@ and anyone who finds the animal can scan it to see its details and contact the o
 | Languages | English / हिन्दी on the finder-facing pages |
 | Installable | Works as an installable web app (PWA) on phones |
 
+## PetID Plus modules (v3 upgrade)
+
+| Module | What it does |
+|---|---|
+| Lost & Found Network | Submit animal sightings with photo, description, area and optional GPS; compare the photo against registered pet photos for possible matches |
+| Rescue Map | Map only sightings whose reporters explicitly shared GPS coordinates |
+| Adoption portal | List a pet for adoption, accept applications, approve/decline, and transfer the pet to an approved adopter |
+| Emergency profile | QR-accessible quick-care page with privacy settings respected for contact and vaccination visibility |
+| Digital passport | Pet identity, vaccination record and recorded ownership changes |
+| Health timeline | Add weight, temperature, vet visit, medication, symptom and activity entries |
+| Pet Care Assistant | Rule-based educational guidance with emergency signposting; not a diagnosis or a live AI veterinarian |
+| Rescue Heroes | Community points for reporting sightings and applying to adopt; public leaderboard |
+| Admin analytics | Includes open found reports and adoption listings in addition to existing stats |
+
+### Important prototype notes
+- Photo matching currently uses a lightweight image average-hash comparison. The percentage is a visual similarity lead, **not AI recognition or proof that two photos show the same animal**. A trained animal re-identification model and a validated dataset would be needed for production-grade AI matching.
+- The Pet Care Assistant is rule-based, not connected to an LLM or veterinary database. It must not be used for diagnosis or treatment decisions.
+- The Rescue Map uses GPS coordinates only when a reporter explicitly shares them; it does not guess exact locations from neighbourhood names.
+- Health timeline entries are caretaker-entered records and are not independently verified.
+- Adoption approval transfers the pet record to the applicant. The caretaker should verify identity and suitability before approving.
+
 ## How it works
 ```mermaid
 flowchart LR
@@ -64,11 +85,9 @@ The first account created with the email in `ADMIN_EMAIL` becomes the admin.
 
 ## Tests
 ```
-python -m unittest -v
+python -m unittest discover -s tests -v
 ```
-27 tests cover accounts, ownership checks, CSRF on every form, scan alerts and cooldown,
-GPS reports, reminders (sent once), vet verification, transfers, privacy flags, PDFs,
-language switching and the database upgrade path.
+The existing test suite covers accounts, ownership checks, CSRF, scan alerts, GPS reports, reminders, vet verification, transfers, privacy flags, PDFs, language switching and database upgrades. The PetID Plus routes were syntax-checked and the expanded SQLite schema was validated; run the test suite locally after installing requirements.
 
 ## Deploy
 1. Push the project to GitHub (`.env` and the database are ignored by `.gitignore`).

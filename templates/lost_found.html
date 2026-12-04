@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Lost & Found - PetID{% endblock %}{% block content %}
+<h1>🔎 Lost &amp; Found Network</h1>
+<p class="muted">Report a found animal. PetID compares the uploaded photo with registered pet photos to suggest possible matches. Similarity is only a lead; confirm identity with the owner.</p>
+<div class="card"><h2>Report a sighting</h2><form method="post" enctype="multipart/form-data">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="hp"><input name="website" tabindex="-1" autocomplete="off"></div>
+{% if not current_user() %}<label>Your name</label><input name="name" maxlength="100"><label>Phone</label><input name="phone" maxlength="30">{% endif %}
+<label>Animal photo</label><input type="file" name="photo" accept="image/png,image/jpeg,image/webp">
+<div class="row"><div><label>Species</label><select name="species"><option value="">Not sure</option><option>Dog</option><option>Cat</option><option>Rabbit</option><option>Bird</option><option>Other</option></select></div><div><label>Area / locality *</label><input name="location" required maxlength="200"></div></div>
+<label>Description *</label><textarea name="description" required maxlength="1000" placeholder="Colour, collar, condition, behaviour..."></textarea>
+<label>Quick check: {{ captcha_question() }} = ?</label><input name="captcha" inputmode="numeric" required autocomplete="off" style="max-width:120px"><button class="btn" type="submit">Submit sighting &amp; find matches</button></form></div>
+<h2>Recent reports</h2><div class="grid">{% for r in reports %}<div class="card">{% if r.photo %}<img class="pet-photo" src="{{ url_for('uploaded_file', filename=r.photo) }}" alt="Found animal">{% endif %}<strong>{{ r.species or 'Animal' }}</strong><p>{{ r.description }}</p><p class="muted">📍 {{ r.location }} · {{ r.created_at[:16].replace('T',' ') }}</p><a href="{{ url_for('lost_found_matches', report_id=r.id) }}">View possible matches</a></div>{% else %}<p class="muted">No open reports yet.</p>{% endfor %}</div>
+{% endblock %}

@@ -17,7 +17,7 @@ services:
       - key: CRON_TOKEN
         generateValue: true
       - key: ADMIN_EMAIL
-        value: you@example.com
+        value: 2024A1R041@mietjammu.in
       - key: ENABLE_SCHEDULER
         value: "1"
     # Uncomment on a paid plan, and add PETID_DATA_DIR=/var/data as an env var:

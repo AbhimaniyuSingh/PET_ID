@@ -57,3 +57,10 @@ form.inline { display:inline; }
 .stat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; text-align:center; }
 .stat-n { font-size:1.8rem; font-weight:700; color:var(--accent); }
 .btn { margin-right:6px; }
+
+/* PetID Plus modules */
+main { max-width: 1040px; }
+.grid .card { margin: 0; color: var(--text); text-decoration: none; }
+.grid .card a { color: var(--accent); }
+.card form .row { margin-top: 4px; }
+.notice { line-height: 1.55; }

@@ -9,4 +9,10 @@
   <h2>{{ t('how_title') }}</h2>
   <ol><li>{{ t('how1') }}</li><li>{{ t('how2') }}</li><li>{{ t('how3') }}</li><li>{{ t('how4') }}</li></ol>
 </div>
+<div class="grid">
+  <a class="card" href="{{ url_for('lost_found') }}"><h2>🔎 Lost &amp; Found</h2><p>Report a sighting and compare photos with registered pets.</p></a>
+  <a class="card" href="{{ url_for('adoption_list') }}"><h2>🏡 Adoption</h2><p>Discover pets looking for a safe home.</p></a>
+  <a class="card" href="{{ url_for('vet_assistant') }}"><h2>🩺 Pet Assistant</h2><p>Get general pet-care guidance and emergency signposting.</p></a>
+  <a class="card" href="{{ url_for('leaderboard') }}"><h2>🏆 Rescue Heroes</h2><p>Recognise community members who help animals.</p></a>
+</div>
 {% endblock %}

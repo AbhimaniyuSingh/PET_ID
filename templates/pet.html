@@ -60,6 +60,13 @@
 {% endif %}
 
 <div class="card">
+  <h2>Emergency pet profile</h2>
+  <p class="muted">Quick access for a finder or veterinary clinic.</p>
+  <a class="btn secondary" href="{{ url_for('emergency_pet', public_id=pet.public_id) }}">Open emergency mode</a>
+  <a class="btn secondary" href="{{ url_for('pet_passport', public_id=pet.public_id) }}">View digital passport</a>
+</div>
+
+<div class="card">
   <h2>{{ t('found_me') }}</h2>
   {% if pet.show_phone %}
     <p><a class="btn" href="tel:{{ owner.phone }}">{{ t('call') }} {{ owner.name }}</a></p>

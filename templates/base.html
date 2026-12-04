@@ -15,6 +15,11 @@
     <a class="brand" href="{{ url_for('index') }}">🐾 PetID</a>
     <nav>
       <a href="{{ url_for('community') }}">{{ t('nav_community') }}</a>
+      <a href="{{ url_for('lost_found') }}">Lost &amp; Found</a>
+      <a href="{{ url_for('rescue_map') }}">Rescue Map</a>
+      <a href="{{ url_for('adoption_list') }}">Adopt</a>
+      <a href="{{ url_for('vet_assistant') }}">Pet Assistant</a>
+      <a href="{{ url_for('leaderboard') }}">Heroes</a>
       {% if u %}
         {% if u.role == 'vet' %}<a href="{{ url_for('vet_home') }}">Vet</a>
         {% else %}<a href="{{ url_for('dashboard') }}">{{ t('nav_dashboard') }}</a>{% endif %}

@@ -16,6 +16,7 @@ from flask import (Flask, abort, flash, jsonify, redirect, render_template, requ
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
+from PIL import Image, ImageOps
 
 import config
 import notify
@@ -692,6 +693,10 @@ def transfer_accept(token):
         abort(403)
     if request.method == "GET":
         return render_template("transfer_accept.html", tr=tr)
+    old_owner = db.execute("SELECT name FROM users WHERE id = (SELECT user_id FROM pets WHERE id = ?)",
+                           (tr["pet_id"],)).fetchone()
+    db.execute("INSERT INTO ownership_history (pet_id, previous_owner, new_owner, changed_at) VALUES (?,?,?,?)",
+               (tr["pet_id"], old_owner["name"] if old_owner else "Previous owner", user["name"], now_iso()))
     db.execute("UPDATE pets SET user_id = ?, backup_name = NULL, backup_phone = NULL WHERE id = ?",
                (user["id"], tr["pet_id"]))
     db.execute("UPDATE transfers SET status = 'accepted' WHERE id = ?", (tr["id"],))
@@ -772,6 +777,8 @@ def admin():
         "Scans (last 7 days)": one("SELECT COUNT(*) FROM scans WHERE scanned_at >= ?", week_ago),
         "Finder messages": one("SELECT COUNT(*) FROM reports"),
         "Currently lost": one("SELECT COUNT(*) FROM pets WHERE lost = 1"),
+        "Open found reports": one("SELECT COUNT(*) FROM found_reports WHERE status = 'open'"),
+        "Adoption listings": one("SELECT COUNT(*) FROM pets WHERE adoption_status = 1"),
     }
     lost = db.execute("SELECT p.name, p.city, u.email FROM pets p JOIN users u ON u.id = p.user_id "
                       "WHERE p.lost = 1 ORDER BY p.id DESC LIMIT 50").fetchall()
@@ -795,6 +802,269 @@ def admin_vet(user_id, action):
     flash("Vet " + ("approved." if action == "approve" else "access revoked."), "ok")
     return redirect(url_for("admin"))
 
+
+
+# =====================================================================
+#  PetID Plus: lost/found matching, adoption, health timeline, community
+# =====================================================================
+def _award(user_id, action, points, details=""):
+    if user_id:
+        get_db().execute("INSERT INTO community_points (user_id, action, points, details, created_at) VALUES (?,?,?,?,?)",
+                         (user_id, action, points, details[:200], now_iso()))
+        get_db().commit()
+
+
+def _average_hash(path):
+    """Lightweight visual fingerprint for demo matching; not a trained AI model."""
+    try:
+        with Image.open(path) as im:
+            im = ImageOps.fit(im.convert("L"), (8, 8))
+            px = list(im.getdata())
+        avg = sum(px) / len(px)
+        return sum((1 << i) for i, value in enumerate(px) if value >= avg)
+    except Exception:
+        return None
+
+
+def _visual_matches(photo_name, limit=8):
+    source = os.path.join(UPLOAD_DIR, photo_name)
+    target_hash = _average_hash(source)
+    if target_hash is None:
+        return []
+    rows = get_db().execute("SELECT p.*, u.name AS owner_name FROM pets p JOIN users u ON u.id=p.user_id "
+                            "WHERE p.photo IS NOT NULL ORDER BY p.id DESC LIMIT 1000").fetchall()
+    matches = []
+    for pet in rows:
+        candidate = _average_hash(os.path.join(UPLOAD_DIR, pet["photo"]))
+        if candidate is None:
+            continue
+        distance = (target_hash ^ candidate).bit_count()
+        similarity = round((64 - distance) * 100 / 64)
+        matches.append({"pet": pet, "similarity": similarity})
+    return sorted(matches, key=lambda x: x["similarity"], reverse=True)[:limit]
+
+
+@app.route("/lost-found", methods=["GET", "POST"])
+def lost_found():
+    db = get_db()
+    if request.method == "POST":
+        f = request.form
+        if honeypot_tripped(f) or rate_limited(f"found-report:{ip()}", 6, 3600):
+            flash("Please wait before submitting another report.", "error")
+            return redirect(url_for("lost_found"))
+        if not captcha_ok(f):
+            flash("The quick check answer was wrong. Please try again.", "error")
+            return redirect(url_for("lost_found"))
+        description = f.get("description", "").strip()[:1000]
+        location = f.get("location", "").strip()[:200]
+        species = f.get("species", "").strip()[:40]
+        reporter = current_user()
+        if not description or not location:
+            flash("Add a description and the area where the animal was seen.", "error")
+            return redirect(url_for("lost_found"))
+        photo, err = save_photo(request.files.get("photo"))
+        if err:
+            flash(err, "error")
+            return redirect(url_for("lost_found"))
+        lat, lng = parse_coord(f.get("lat"), -90, 90), parse_coord(f.get("lng"), -180, 180)
+        if lat is None or lng is None:
+            lat = lng = None
+        cur = db.execute("INSERT INTO found_reports (reporter_user_id, reporter_name, reporter_phone, photo, description, species, location, lat, lng, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                         (reporter["id"] if reporter else None, reporter["name"] if reporter else f.get("name", "")[:100],
+                          f.get("phone", "")[:30], photo, description, species, location, lat, lng, now_iso()))
+        db.commit()
+        _award(reporter["id"] if reporter else None, "Animal sighting reported", 10, location)
+        # Notify only strong visual candidates; wording deliberately says "possible match".
+        if photo:
+            for candidate in _visual_matches(photo, limit=5):
+                if candidate["similarity"] < 68:
+                    continue
+                owner = db.execute("SELECT u.email, u.name FROM users u WHERE u.id=?",
+                                   (candidate["pet"]["user_id"],)).fetchone()
+                if owner:
+                    notify.notify_async(owner["email"], [], f"PetID possible match for {candidate['pet']['name']}",
+                        f"Hi {owner['name']},\n\nA newly reported animal photo has a visual similarity score of {candidate['similarity']}% with {candidate['pet']['name']}. This is only an unverified lead, not identity confirmation. Review the report here: {base_url() + url_for('lost_found_matches', report_id=cur.lastrowid)}\n")
+        return redirect(url_for("lost_found_matches", report_id=cur.lastrowid))
+    reports = db.execute("SELECT * FROM found_reports WHERE status='open' ORDER BY id DESC LIMIT 50").fetchall()
+    return render_template("lost_found.html", reports=reports)
+
+
+@app.route("/lost-found/<int:report_id>/matches")
+def lost_found_matches(report_id):
+    report = get_db().execute("SELECT * FROM found_reports WHERE id=?", (report_id,)).fetchone()
+    if not report:
+        abort(404)
+    matches = _visual_matches(report["photo"]) if report["photo"] else []
+    return render_template("matches.html", report=report, matches=matches)
+
+
+@app.route("/lost-found/<int:report_id>/close", methods=["POST"])
+@login_required
+def close_found_report(report_id):
+    db = get_db()
+    row = db.execute("SELECT * FROM found_reports WHERE id=?", (report_id,)).fetchone()
+    if not row:
+        abort(404)
+    if row["reporter_user_id"] != current_user()["id"] and current_user()["role"] != "admin":
+        abort(403)
+    db.execute("UPDATE found_reports SET status='resolved' WHERE id=?", (report_id,))
+    db.commit()
+    _award(current_user()["id"], "Resolved animal sighting", 15, row["location"])
+    flash("Report marked as resolved.", "ok")
+    return redirect(url_for("lost_found"))
+
+
+@app.route("/adopt")
+def adoption_list():
+    pets = get_db().execute("SELECT p.*, u.name AS owner_name, u.phone AS owner_phone FROM pets p JOIN users u ON u.id=p.user_id WHERE p.adoption_status=1 ORDER BY p.id DESC LIMIT 100").fetchall()
+    return render_template("adoption.html", pets=pets)
+
+
+@app.route("/pets/<int:pet_id>/adoption", methods=["POST"])
+@login_required
+def toggle_adoption(pet_id):
+    pet = get_my_pet(pet_id)
+    enabled = 0 if pet["adoption_status"] else 1
+    get_db().execute("UPDATE pets SET adoption_status=? WHERE id=?", (enabled, pet_id))
+    get_db().commit()
+    flash("Pet listed for adoption." if enabled else "Adoption listing removed.", "ok")
+    return redirect(url_for("manage", pet_id=pet_id))
+
+
+@app.route("/adopt/<int:pet_id>/apply", methods=["POST"])
+@login_required
+def adoption_apply(pet_id):
+    user = current_user()
+    pet = get_db().execute("SELECT * FROM pets WHERE id=? AND adoption_status=1", (pet_id,)).fetchone()
+    if not pet:
+        abort(404)
+    if pet["user_id"] == user["id"]:
+        flash("You cannot apply to adopt your own pet.", "error")
+    else:
+        try:
+            get_db().execute("INSERT INTO adoption_applications (pet_id, applicant_id, message, created_at) VALUES (?,?,?,?)",
+                             (pet_id, user["id"], request.form.get("message", "")[:1000], now_iso()))
+            get_db().commit()
+            _award(user["id"], "Adoption application", 5, pet["name"])
+            flash("Your adoption application was sent to the caretaker.", "ok")
+        except Exception:
+            flash("You have already applied for this pet.", "error")
+    return redirect(url_for("adoption_list"))
+
+
+@app.route("/pets/<int:pet_id>/applications")
+@login_required
+def adoption_applications(pet_id):
+    pet = get_my_pet(pet_id)
+    rows = get_db().execute("SELECT a.*, u.name, u.email, u.phone FROM adoption_applications a JOIN users u ON u.id=a.applicant_id WHERE a.pet_id=? ORDER BY a.id DESC", (pet_id,)).fetchall()
+    return render_template("applications.html", pet=pet, applications=rows)
+
+
+@app.route("/adoption-application/<int:application_id>/<action>", methods=["POST"])
+@login_required
+def adoption_application_action(application_id, action):
+    if action not in ("approve", "decline"):
+        abort(404)
+    db = get_db()
+    row = db.execute("SELECT a.*, p.user_id, p.name AS pet_name FROM adoption_applications a JOIN pets p ON p.id=a.pet_id WHERE a.id=?", (application_id,)).fetchone()
+    if not row:
+        abort(404)
+    if row["user_id"] != current_user()["id"] and current_user()["role"] != "admin":
+        abort(403)
+    db.execute("UPDATE adoption_applications SET status=? WHERE id=?", ("approved" if action == "approve" else "declined", application_id))
+    if action == "approve":
+        applicant = db.execute("SELECT name FROM users WHERE id=?", (row["applicant_id"],)).fetchone()
+        db.execute("INSERT INTO ownership_history (pet_id, previous_owner, new_owner, changed_at) VALUES (?,?,?,?)",
+                   (row["pet_id"], current_user()["name"], applicant["name"], now_iso()))
+        db.execute("UPDATE pets SET user_id=?, adoption_status=0 WHERE id=?", (row["applicant_id"], row["pet_id"]))
+        db.execute("UPDATE adoption_applications SET status='closed' WHERE pet_id=? AND id!=? AND status='pending'", (row["pet_id"], application_id))
+    db.commit()
+    if action == "approve":
+        _award(row["applicant_id"], "Adoption approved", 25, row["pet_name"])
+    flash("Application updated." if action == "decline" else "Adoption approved and pet transferred.", "ok")
+    return redirect(url_for("adoption_applications", pet_id=row["pet_id"]))
+
+
+@app.route("/emergency/<public_id>")
+def emergency_pet(public_id):
+    pet = get_pet_public(public_id)
+    owner = get_db().execute("SELECT name, phone FROM users WHERE id=?", (pet["user_id"],)).fetchone()
+    return render_template("emergency.html", pet=pet, owner=owner,
+                           vaccs=load_vaccinations(pet["id"]))
+
+
+@app.route("/pets/<int:pet_id>/health", methods=["GET", "POST"])
+@login_required
+def pet_health(pet_id):
+    pet = get_my_pet(pet_id)
+    db = get_db()
+    if request.method == "POST":
+        kind = request.form.get("log_type", "").strip()[:40]
+        value = request.form.get("value", "").strip()[:100]
+        notes = request.form.get("notes", "").strip()[:500]
+        if kind and value:
+            db.execute("INSERT INTO health_logs (pet_id, log_type, value, notes, logged_at) VALUES (?,?,?,?,?)",
+                       (pet_id, kind, value, notes, now_iso()))
+            db.commit()
+            flash("Health entry saved.", "ok")
+        else:
+            flash("Enter a health metric and value.", "error")
+        return redirect(url_for("pet_health", pet_id=pet_id))
+    logs = db.execute("SELECT * FROM health_logs WHERE pet_id=? ORDER BY logged_at DESC LIMIT 100", (pet_id,)).fetchall()
+    return render_template("health.html", pet=pet, logs=logs)
+
+
+@app.route("/pets/<int:pet_id>/health-report.pdf")
+@login_required
+def health_report_pdf(pet_id):
+    pet = get_my_pet(pet_id)
+    logs = get_db().execute("SELECT * FROM health_logs WHERE pet_id=? ORDER BY logged_at DESC", (pet_id,)).fetchall()
+    output = pdfs.build_health_summary_pdf(pet, load_vaccinations(pet_id), logs, current_user())
+    return send_file(output, mimetype="application/pdf", as_attachment=True,
+                     download_name=f"petid-health-summary-{pet['public_id']}.pdf")
+
+
+@app.route("/assistant", methods=["GET", "POST"])
+def vet_assistant():
+    question, answer = "", ""
+    if request.method == "POST":
+        question = request.form.get("question", "").strip()[:1000]
+        q = question.lower()
+        if any(w in q for w in ("breath", "bleed", "seizure", "poison", "unconscious", "hit by", "unable to stand")):
+            answer = "This may be an emergency. Contact an emergency veterinarian immediately and travel to the nearest veterinary clinic. Do not give human medicines or induce vomiting unless a veterinarian instructs you."
+        elif any(w in q for w in ("vaccine", "vaccination", "rabies")):
+            answer = "Vaccination schedules depend on species, age, health and local disease risk. Ask a registered veterinarian to set the correct schedule and record each dose in PetID."
+        elif any(w in q for w in ("eat", "food", "not eating", "appetite")):
+            answer = "A change in appetite can have many causes. Keep fresh water available and contact a veterinarian if your pet refuses food, seems weak, vomits repeatedly, or the change persists."
+        elif any(w in q for w in ("itch", "scratch", "skin", "hair")):
+            answer = "Skin irritation has several possible causes, including parasites and allergies. Avoid applying human creams; arrange a veterinary check, especially if there are sores, swelling or worsening symptoms."
+        else:
+            answer = "I can share general pet-care information, but I cannot diagnose. Tell me the species, age, symptoms and how long they have been present, and contact a veterinarian for individual advice."
+    return render_template("assistant.html", question=question, answer=answer)
+
+
+@app.route("/rescue-map")
+def rescue_map():
+    rows = get_db().execute("SELECT id, description, species, location, lat, lng, photo, created_at FROM found_reports WHERE status='open' AND lat IS NOT NULL AND lng IS NOT NULL ORDER BY id DESC LIMIT 300").fetchall()
+    points = [{"lat": r["lat"], "lng": r["lng"], "label": (r["species"] or "Animal") + " · " + r["location"],
+               "description": r["description"], "photo": url_for("uploaded_file", filename=r["photo"]) if r["photo"] else ""}
+              for r in rows]
+    return render_template("rescue_map.html", points=points, reports=rows)
+
+
+@app.route("/leaderboard")
+def leaderboard():
+    rows = get_db().execute("SELECT u.name, SUM(c.points) AS score, COUNT(*) AS actions FROM community_points c JOIN users u ON u.id=c.user_id GROUP BY c.user_id ORDER BY score DESC LIMIT 20").fetchall()
+    return render_template("leaderboard.html", rows=rows)
+
+
+@app.route("/passport/<public_id>")
+def pet_passport(public_id):
+    pet = get_pet_public(public_id)
+    owner = get_db().execute("SELECT name FROM users WHERE id=?", (pet["user_id"],)).fetchone()
+    history = get_db().execute("SELECT * FROM ownership_history WHERE pet_id=? ORDER BY id", (pet["id"],)).fetchall()
+    return render_template("passport.html", pet=pet, owner=owner, history=history,
+                           vaccs=load_vaccinations(pet["id"]))
 
 # =====================================================================
 #  Scheduled jobs

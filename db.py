@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS pets (
     show_microchip INTEGER DEFAULT 0,
     show_map INTEGER DEFAULT 1,
     lost INTEGER DEFAULT 0,
+    adoption_status INTEGER DEFAULT 0,
     created_at TEXT
 );
 CREATE TABLE IF NOT EXISTS vaccinations (
@@ -81,6 +82,37 @@ CREATE TABLE IF NOT EXISTS reminders_sent (
     due_date TEXT NOT NULL,
     sent_at TEXT,
     UNIQUE (vaccination_id, kind, due_date)
+);
+CREATE TABLE IF NOT EXISTS found_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reporter_user_id INTEGER REFERENCES users(id),
+    reporter_name TEXT, reporter_phone TEXT,
+    photo TEXT, description TEXT NOT NULL, species TEXT,
+    location TEXT NOT NULL, lat REAL, lng REAL,
+    status TEXT DEFAULT 'open', created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS adoption_applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+    applicant_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    message TEXT, status TEXT DEFAULT 'pending', created_at TEXT,
+    UNIQUE(pet_id, applicant_id)
+);
+CREATE TABLE IF NOT EXISTS health_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+    log_type TEXT NOT NULL, value TEXT NOT NULL, notes TEXT, logged_at TEXT
+);
+CREATE TABLE IF NOT EXISTS community_points (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    action TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 1,
+    details TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS ownership_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pet_id INTEGER NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+    previous_owner TEXT, new_owner TEXT, changed_at TEXT
 );
 CREATE TABLE IF NOT EXISTS transfers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -129,5 +161,9 @@ def init_db():
             print(f"[PetID] Old database moved to {backup}. Starting with a fresh one.")
     conn = sqlite3.connect(DB_PATH)
     conn.executescript(SCHEMA)
+    # Safe additive migrations for existing v3 databases.
+    pet_cols = {r[1] for r in conn.execute("PRAGMA table_info(pets)")}
+    if "adoption_status" not in pet_cols:
+        conn.execute("ALTER TABLE pets ADD COLUMN adoption_status INTEGER DEFAULT 0")
     conn.commit()
     conn.close()

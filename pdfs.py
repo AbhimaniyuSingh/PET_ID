@@ -221,3 +221,55 @@ def build_health_card_pdf(pet, vaccs, owner):
     _finish(c)
     buf.seek(0)
     return buf
+
+
+def build_health_summary_pdf(pet, vaccs, health_logs, owner):
+    """Downloadable owner-entered health timeline plus vaccination summary."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    W, H = A4
+    left, y = 18 * mm, H - 22 * mm
+
+    def heading(text):
+        nonlocal y
+        if y < 28 * mm:
+            c.showPage(); y = H - 22 * mm
+        c.setFont("Helvetica-Bold", 13)
+        c.drawString(left, y, _s(text))
+        y -= 7 * mm
+
+    def line(label, value):
+        nonlocal y
+        if y < 22 * mm:
+            c.showPage(); y = H - 22 * mm
+        c.setFont("Helvetica-Bold", 9); c.drawString(left, y, _s(label)[:30])
+        c.setFont("Helvetica", 9)
+        lines = _wrap(str(value or "—"), "Helvetica", 9, W - 2 * left - 42 * mm)
+        for i, item in enumerate(lines):
+            c.drawString(left + 42 * mm, y - i * 4.5 * mm, item)
+        y -= max(5 * mm, len(lines) * 4.5 * mm + 1 * mm)
+
+    c.setFont("Helvetica-Bold", 20); c.drawString(left, y, "PetID Health Summary")
+    c.setFont("Helvetica", 9); c.drawRightString(W-left, y, date.today().strftime("Generated %d %b %Y"))
+    y -= 12 * mm
+    heading("Pet details")
+    line("Pet", pet["name"])
+    line("Species / breed", pet["species"] + (" / " + pet["breed"] if pet["breed"] else ""))
+    line("Caretaker", owner["name"])
+    heading("Vaccination history")
+    if vaccs:
+        for v in vaccs:
+            line(v["name"], f"Given: {v['given']} | Next due: {v['next']} | Verified: {v['verified_by'] or 'Not verified'}")
+    else:
+        line("Records", "No vaccination records entered")
+    heading("Health timeline")
+    if health_logs:
+        for item in health_logs:
+            line(f"{item['log_type']} · {item['logged_at'][:10]}", f"{item['value']} — {item['notes'] or ''}")
+    else:
+        line("Records", "No health timeline entries entered")
+    c.setFont("Helvetica-Oblique", 8)
+    c.drawString(left, 12 * mm, "Owner-entered information; not a veterinary diagnosis or independently verified report.")
+    _finish(c)
+    buf.seek(0)
+    return buf

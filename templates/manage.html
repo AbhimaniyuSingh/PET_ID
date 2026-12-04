@@ -13,7 +13,11 @@
   <p class="muted" style="margin-top:14px">The QR opens:</p>
   <div class="linkbox">{{ public_link }}</div>
   <p class="muted">Vet code: <strong>{{ pet.public_id }}</strong> (the part after /p/). <a href="{{ url_for('preview', pet_id=pet.id) }}" target="_blank">View public page</a> (doesn't count as a scan).</p>
-  <p><a class="btn secondary" href="{{ url_for('pet_edit', pet_id=pet.id) }}">✏️ Edit details &amp; vaccinations</a></p>
+  <p><a class="btn secondary" href="{{ url_for('pet_edit', pet_id=pet.id) }}">✏️ Edit details &amp; vaccinations</a>
+  <a class="btn secondary" href="{{ url_for('pet_passport', public_id=pet.public_id) }}">Digital passport</a>
+  <a class="btn secondary" href="{{ url_for('emergency_pet', public_id=pet.public_id) }}">Emergency mode</a>
+  <a class="btn secondary" href="{{ url_for('pet_health', pet_id=pet.id) }}">Health tracker</a>
+  <a class="btn secondary" href="{{ url_for('health_report_pdf', pet_id=pet.id) }}">Health summary PDF</a></p>
 </div>
 
 <div class="card">
@@ -23,6 +27,16 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="btn {{ '' if pet.lost else 'danger' }}" type="submit">{{ 'Mark as found' if pet.lost else 'Mark as LOST' }}</button>
   </form>
+</div>
+
+<div class="card">
+  <h2>Adoption listing</h2>
+  <p>Status: <strong>{{ 'Listed for adoption' if pet.adoption_status else 'Not listed' }}</strong></p>
+  <form method="post" action="{{ url_for('toggle_adoption', pet_id=pet.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn secondary" type="submit">{{ 'Remove adoption listing' if pet.adoption_status else 'List this pet for adoption' }}</button>
+  </form>
+  <a href="{{ url_for('adoption_applications', pet_id=pet.id) }}">View adoption applications</a>
 </div>
 
 <div class="card">
