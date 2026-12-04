@@ -7,6 +7,7 @@ Files:  config.py (paths) | db.py (tables) | security.py (login, CSRF, CAPTCHA, 
 """
 import calendar
 import os
+import re
 import secrets
 from datetime import date, datetime, timedelta
 from urllib.parse import urlparse
@@ -790,7 +791,92 @@ def admin():
                      "WHERE v.next_due BETWEEN ? AND ? ORDER BY v.next_due LIMIT 50", (today, soon)).fetchall()
     vets = db.execute("SELECT * FROM users WHERE role = 'vet' ORDER BY vet_approved, id DESC").fetchall()
     recent = db.execute("SELECT name, email, role, created_at FROM users ORDER BY id DESC LIMIT 10").fetchall()
-    return render_template("admin.html", stats=stats, lost=lost, due=due, vets=vets, recent=recent)
+    return render_template("admin.html", stats=stats, links=ADMIN_TILE_LINKS, lost=lost, due=due, vets=vets, recent=recent)
+
+
+# Each admin dashboard tile opens one of these lists: kind -> (title, note, column headings, SQL).
+ADMIN_VIEWS = {
+    "owners": ("Owners", "", ["Name", "Email", "Phone", "Joined", "Pets"],
+               "SELECT u.name, u.email, u.phone, u.created_at, (SELECT COUNT(*) FROM pets p WHERE p.user_id = u.id "
+               "AND p.kind = 'owned') FROM users u WHERE u.role = 'owner' ORDER BY u.id DESC"),
+    "vets": ("Vets", "Approve or revoke vets from the admin dashboard.",
+             ["Name", "Clinic", "Registration no.", "Email", "Phone", "Approved"],
+             "SELECT name, clinic_name, vet_reg_no, email, phone, CASE vet_approved WHEN 1 THEN 'Yes' ELSE 'No' END "
+             "FROM users WHERE role = 'vet' ORDER BY id DESC"),
+    "pets": ("Pets", "", ["Pet", "Species", "Breed", "Area", "City", "Owner", "Owner email", "Owner phone", "Registered"],
+             "SELECT p.name, p.species, p.breed, p.area, p.city, u.name, u.email, u.phone, p.created_at FROM pets p "
+             "JOIN users u ON u.id = p.user_id WHERE p.kind = 'owned' ORDER BY p.id DESC"),
+    "community": ("Community animals", "", ["Animal", "Species", "Area", "City", "Added by", "Email", "Added"],
+                  "SELECT p.name, p.species, p.area, p.city, u.name, u.email, p.created_at FROM pets p "
+                  "JOIN users u ON u.id = p.user_id WHERE p.kind = 'community' ORDER BY p.id DESC"),
+    "scans": ("Scans (all time)",
+              "Scans are anonymous. Anyone can open a pet's QR page without logging in, so PetID keeps only which pet "
+              "was scanned and when. If a finder sends a message, their name and number appear under Finder messages.",
+              ["When", "Pet", "Owner", "Owner email", "Owner alerted"],
+              "SELECT s.scanned_at, p.name, u.name, u.email, CASE s.alerted WHEN 1 THEN 'Yes' ELSE 'No' END FROM scans s "
+              "JOIN pets p ON p.id = s.pet_id JOIN users u ON u.id = p.user_id ORDER BY s.id DESC"),
+    "scans7": ("Scans (last 7 days)",
+               "Scans are anonymous. PetID keeps only which pet was scanned and when. Finder names and numbers appear "
+               "under Finder messages, but only when the finder sent a message.",
+               ["When", "Pet", "Owner", "Owner email", "Owner alerted"],
+               "SELECT s.scanned_at, p.name, u.name, u.email, CASE s.alerted WHEN 1 THEN 'Yes' ELSE 'No' END FROM scans s "
+               "JOIN pets p ON p.id = s.pet_id JOIN users u ON u.id = p.user_id WHERE s.scanned_at >= ? ORDER BY s.id DESC"),
+    "messages": ("Finder messages", "Messages sent by people who scanned a QR tag and chose to write to the owner.",
+                 ["When", "Pet", "Owner", "Finder name", "Finder phone", "Where found", "Message"],
+                 "SELECT r.created_at, p.name, u.name, r.finder_name, r.finder_phone, r.location, r.message FROM reports r "
+                 "JOIN pets p ON p.id = r.pet_id JOIN users u ON u.id = p.user_id ORDER BY r.id DESC"),
+    "lost": ("Currently lost", "", ["Pet", "Species", "Area", "City", "Owner", "Owner email", "Owner phone"],
+             "SELECT p.name, p.species, p.area, p.city, u.name, u.email, u.phone FROM pets p "
+             "JOIN users u ON u.id = p.user_id WHERE p.lost = 1 ORDER BY p.id DESC"),
+    "found": ("Open found reports", "", ["Reported", "Animal", "Where", "Reporter", "Reporter phone", "Description"],
+              "SELECT created_at, species, location, reporter_name, reporter_phone, description FROM found_reports "
+              "WHERE status = 'open' ORDER BY id DESC"),
+    "adoption": ("Adoption listings", "", ["Pet", "Species", "City", "Listed by", "Email", "Applications"],
+                 "SELECT p.name, p.species, p.city, u.name, u.email, (SELECT COUNT(*) FROM adoption_applications a "
+                 "WHERE a.pet_id = p.id) FROM pets p JOIN users u ON u.id = p.user_id WHERE p.adoption_status = 1 "
+                 "ORDER BY p.id DESC"),
+    "providers": ("Service providers", "Approve or hide providers on the Review service providers page.",
+                  ["Name", "City", "Email", "Phone", "Services", "Joined"],
+                  "SELECT sp.display_name, sp.city, u.email, u.phone, (SELECT GROUP_CONCAT(service_type, ', ') "
+                  "FROM provider_services s WHERE s.provider_id = sp.id), sp.created_at FROM service_providers sp "
+                  "JOIN users u ON u.id = sp.user_id WHERE sp.approved = 1 ORDER BY sp.id DESC"),
+    "pending": ("Providers awaiting approval", "Approve them on the Review service providers page.",
+                ["Name", "City", "Email", "Phone", "Services", "Applied"],
+                "SELECT sp.display_name, sp.city, u.email, u.phone, (SELECT GROUP_CONCAT(service_type, ', ') "
+                "FROM provider_services s WHERE s.provider_id = sp.id), sp.created_at FROM service_providers sp "
+                "JOIN users u ON u.id = sp.user_id WHERE sp.approved = 0 ORDER BY sp.id DESC"),
+    "bookings": ("Service bookings", "", ["Date", "Time slot", "Service", "Provider", "Pet owner", "Pet", "Price", "Status"],
+                 "SELECT b.booking_date, b.slot, b.service_type, sp.display_name, u.name, pet.name, b.price, b.status "
+                 "FROM service_bookings b JOIN service_providers sp ON sp.id = b.provider_id "
+                 "JOIN users u ON u.id = b.owner_id JOIN pets pet ON pet.id = b.pet_id ORDER BY b.id DESC"),
+}
+ADMIN_TILE_LINKS = {
+    "Owners": "owners", "Vets": "vets", "Pets": "pets", "Community animals": "community",
+    "Scans (all time)": "scans", "Scans (last 7 days)": "scans7", "Finder messages": "messages",
+    "Currently lost": "lost", "Open found reports": "found", "Adoption listings": "adoption",
+    "Service providers": "providers", "Providers awaiting approval": "pending", "Service bookings": "bookings",
+}
+_ISO_STAMP = re.compile(r"^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)")
+
+
+@app.route("/admin/view/<kind>")
+@admin_required
+def admin_view(kind):
+    """Detail list behind one admin dashboard tile."""
+    if kind not in ADMIN_VIEWS:
+        abort(404)
+    title, note, headings, sql = ADMIN_VIEWS[kind]
+    params = ((datetime.now() - timedelta(days=7)).isoformat(timespec="seconds"),) if kind == "scans7" else ()
+    rows = []
+    for raw in get_db().execute(sql + " LIMIT 501", params).fetchall():
+        row = []
+        for cell in raw:
+            if isinstance(cell, str):
+                cell = _ISO_STAMP.sub(r"\1 \2", cell)
+            row.append("-" if cell in (None, "") else cell)
+        rows.append(row)
+    return render_template("admin_list.html", title=title, note=note, headings=headings, rows=rows[:500],
+                           truncated=len(rows) > 500)
 
 
 @app.route("/admin/vet/<int:user_id>/<action>", methods=["POST"])

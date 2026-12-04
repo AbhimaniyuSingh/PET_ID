@@ -141,3 +141,10 @@ automatically on start-up, and existing data is kept.
   automatic rule: the caretaker decides.
 - Approving transfers the pet to the applicant, closes other pending applications, records the change in the
   ownership history, emails the new owner, and shows a congratulations page to both people.
+
+## Admin dashboard lists
+
+Every number on the admin dashboard is a link. Click it to see the full list behind it: owners, vets, pets
+(with owner name, email and phone), community animals, scans, finder messages, lost pets, found reports,
+adoption listings, service providers and bookings. Scans are anonymous: PetID records which pet was scanned
+and when, not who scanned it. A finder's name and phone are stored only when they send a message.

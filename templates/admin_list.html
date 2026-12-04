@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}{{ title }} - PetID Admin{% endblock %}{% block content %}
+<p><a href="{{ url_for('admin') }}">Back to admin dashboard</a></p>
+<h1>{{ title }} <span class="muted">({{ rows|length }}{{ '+' if truncated }})</span></h1>
+{% if note %}<div class="notice">{{ note }}</div>{% endif %}
+<div class="card table-wrap">
+  {% if rows %}
+  <table>
+    <thead><tr>{% for h in headings %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  {% if truncated %}<p class="muted">Showing the newest 500 rows.</p>{% endif %}
+  {% else %}<p class="muted">Nothing here yet.</p>{% endif %}
+</div>
+{% endblock %}

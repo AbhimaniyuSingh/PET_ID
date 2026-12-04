@@ -76,3 +76,6 @@ details > summary { list-style:none; cursor:pointer; display:inline-block; }
 details > summary::-webkit-details-marker { display:none; }
 details[open] > summary { margin-bottom:6px; }
 form.inline { display:inline; }
+a.stat { display:block; color:inherit; text-decoration:none; }
+a.stat:hover { border-color:var(--accent); box-shadow:0 2px 8px rgba(0,0,0,.08); }
+td:last-child { white-space:normal; min-width:160px; }
