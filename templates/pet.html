@@ -1,39 +1,60 @@
 {% extends "base.html" %}
 {% block title %}{{ pet.name }} - PetID{% endblock %}
+{% block header %}
+<header class="slim">
+  <a class="brand" href="{{ url_for('index') }}">🐾 PetID</a>
+  <a class="lang" href="{{ url_for('set_lang', code='hi' if current_lang() == 'en' else 'en') }}">{{ 'हिन्दी' if current_lang() == 'en' else 'English' }}</a>
+</header>
+{% endblock %}
 {% block content %}
 {% if pet.lost %}<div class="lost-banner">{{ t('lost_banner') }}</div>{% endif %}
 
-<div class="card">
-  {% if pet.photo %}<img class="pet-photo" src="{{ url_for('uploaded_file', filename=pet.photo) }}" alt="{{ pet.name }}">{% endif %}
-  <h1>{{ pet.name }} {% if pet.kind == 'community' %}<span class="badge ok">{{ t('community_badge') }}</span>{% endif %}</h1>
-  <dl>
-    <dt>{{ t('species') }}</dt><dd>{{ pet.species }}{% if pet.breed %} ({{ pet.breed }}){% endif %}</dd>
-    {% if pet.gender %}<dt>{{ t('gender') }}</dt><dd>{{ pet.gender }}</dd>{% endif %}
-    {% if pet.color %}<dt>{{ t('color') }}</dt><dd>{{ pet.color }}</dd>{% endif %}
-    <dt>{{ t('age') }}</dt><dd>{{ age }}</dd>
-    {% if birth_month_name %}<dt>{{ t('birth_month') }}</dt><dd>{{ birth_month_name }} {{ pet.birth_year or '' }}</dd>{% endif %}
-    {% if pet.temperament %}<dt>{{ t('temperament') }}</dt><dd>{{ pet.temperament }}</dd>{% endif %}
-    {% if pet.sterilized and pet.sterilized != 'Unknown' %}<dt>{{ t('sterilized') }}</dt><dd>{{ pet.sterilized }}</dd>{% endif %}
-    {% if pet.show_microchip and pet.microchip %}<dt>{{ t('microchip') }}</dt><dd>{{ pet.microchip }}</dd>{% endif %}
-    <dt>{{ t('home_area') }}</dt><dd>{{ pet.area }}, {{ pet.city }}</dd>
-    {% if pet.kind == 'community' and pet.caretaker_note %}<dt>{{ t('cared_by') }}</dt><dd>{{ pet.caretaker_note }}</dd>{% endif %}
-  </dl>
+<div class="card hero-card">
+  <div class="hero-media{{ '' if pet.photo else ' noimg' }}">
+    {% if pet.photo %}<img src="{{ url_for('uploaded_file', filename=pet.photo) }}" alt="{{ pet.name }}">{% else %}<span class="paw" aria-hidden="true">🐾</span>{% endif %}
+    <div class="shade">
+      <h1>{{ pet.name }}</h1>
+      <p class="subline">{{ pet.species }}{% if pet.breed %} · {{ pet.breed }}{% endif %}{% if pet.gender %} · {{ pet.gender }}{% endif %} · {{ age }}</p>
+    </div>
+  </div>
+  <div class="hero-body">
+    <div class="chips">
+      {% if pet.kind == 'community' %}<span class="chip ok">{{ t('community_badge') }}</span>{% endif %}
+      <span class="chip">📍 {{ pet.area }}, {{ pet.city }}</span>
+      {% if pet.color %}<span class="chip">🎨 {{ pet.color }}</span>{% endif %}
+      {% if pet.temperament %}<span class="chip">{{ t('temperament') }}: {{ pet.temperament }}</span>{% endif %}
+    </div>
+    {% if pet.kind == 'community' and pet.caretaker_note %}<p class="muted">{{ t('cared_by') }}: {{ pet.caretaker_note }}</p>{% endif %}
+  </div>
 </div>
 
 {% if pet.show_map %}
-<div class="card">
+<div class="card map-card">
   <h2>{{ t('where_i_live') }}</h2>
-  <iframe class="map-frame" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
+  <iframe class="map-frame tall" referrerpolicy="strict-origin-when-cross-origin"
     title="Map of {{ map_query }}"
     src="https://maps.google.com/maps?q={{ map_query|urlencode }}&z=14&output=embed"></iframe>
-  <p class="muted"><a href="https://www.google.com/maps/search/?api=1&query={{ map_query|urlencode }}" target="_blank" rel="noopener">{{ t('open_in_maps') }}</a></p>
+  <a class="btn secondary" href="https://www.google.com/maps/search/?api=1&query={{ map_query|urlencode }}" target="_blank" rel="noopener">{{ t('open_in_maps') }}</a>
 </div>
 {% endif %}
 
+{% set extra_facts = birth_month_name or (pet.sterilized and pet.sterilized != 'Unknown') or (pet.show_microchip and pet.microchip) %}
+{% if extra_facts %}
+<details class="acc">
+  <summary>{{ t('about_pet')|replace('{name}', pet.name) }}</summary>
+  <div class="acc-body"><dl>
+    {% if birth_month_name %}<dt>{{ t('birth_month') }}</dt><dd>{{ birth_month_name }} {{ pet.birth_year or '' }}</dd>{% endif %}
+    {% if pet.sterilized and pet.sterilized != 'Unknown' %}<dt>{{ t('sterilized') }}</dt><dd>{{ pet.sterilized }}</dd>{% endif %}
+    {% if pet.show_microchip and pet.microchip %}<dt>{{ t('microchip') }}</dt><dd>{{ pet.microchip }}</dd>{% endif %}
+  </dl></div>
+</details>
+{% endif %}
+
 {% if pet.show_vacc %}
-<div class="card">
-  <h2>{{ t('vaccinations') }}</h2>
-  {% if next_due %}<p>{{ t('next_due') }}: <strong>{{ next_due.name }}</strong> <span class="badge {{ next_due.status[0] }}">{{ next_due.status[1] }}</span></p>{% endif %}
+<details class="acc">
+  <summary>{{ t('vaccinations') }}{% if next_due %} <span class="badge {{ next_due.status[0] }}">{{ next_due.status[1] }}</span>{% endif %}</summary>
+  <div class="acc-body">
+  {% if next_due %}<p>{{ t('next_due') }}: <strong>{{ next_due.name }}</strong></p>{% endif %}
   {% if vaccs %}
   <div class="table-wrap"><table>
     <tr><th>{{ t('vaccine') }}</th><th>{{ t('given_on') }}</th><th>{{ t('next_due_col') }}</th></tr>
@@ -46,31 +67,37 @@
     {% endfor %}
   </table></div>
   {% else %}<p class="muted">{{ t('no_vaccinations') }}</p>{% endif %}
-</div>
+  </div>
+</details>
 {% endif %}
 
 {% if pet.show_notes and (pet.medical_notes or pet.food_notes or pet.vet_name) %}
-<div class="card">
-  <dl>
+<details class="acc">
+  <summary>{{ t('health_notes') }}</summary>
+  <div class="acc-body"><dl>
     {% if pet.medical_notes %}<dt>{{ t('medical_notes') }}</dt><dd>{{ pet.medical_notes }}</dd>{% endif %}
     {% if pet.food_notes %}<dt>{{ t('food_notes') }}</dt><dd>{{ pet.food_notes }}</dd>{% endif %}
     {% if pet.vet_name %}<dt>{{ t('vet') }}</dt><dd>{{ pet.vet_name }}{% if pet.vet_phone %} · <a href="tel:{{ pet.vet_phone }}">{{ pet.vet_phone }}</a>{% endif %}</dd>{% endif %}
-  </dl>
-</div>
+  </dl></div>
+</details>
 {% endif %}
 
-<div class="card">
-  <h2>Emergency pet profile</h2>
-  <p class="muted">Quick access for a finder or veterinary clinic.</p>
-  <a class="btn secondary" href="{{ url_for('emergency_pet', public_id=pet.public_id) }}">Open emergency mode</a>
-  <a class="btn secondary" href="{{ url_for('pet_passport', public_id=pet.public_id) }}">View digital passport</a>
-</div>
 
-<div class="card">
-  <h2>{{ t('found_me') }}</h2>
+<details class="acc">
+  <summary>{{ t('emergency_title') }}</summary>
+  <div class="acc-body">
+    <p class="muted">{{ t('emergency_sub') }}</p>
+    <a class="btn secondary" href="{{ url_for('emergency_pet', public_id=pet.public_id) }}">Open emergency mode</a>
+    <a class="btn secondary" href="{{ url_for('pet_passport', public_id=pet.public_id) }}">View digital passport</a>
+  </div>
+</details>
+
+<div class="card action" id="contact">
+  <h2>{{ t('help_title')|replace('{name}', pet.name) }}</h2>
+  <p class="muted">{{ t('help_sub') }}</p>
   {% if pet.show_phone %}
-    <p><a class="btn" href="tel:{{ owner.phone }}">{{ t('call') }} {{ owner.name }}</a></p>
-    <p class="muted">{{ t('or_message') }}</p>
+    <a class="btn big" href="tel:{{ owner.phone }}">{{ t('call') }} {{ owner.name }}</a>
+    <p class="muted center">{{ t('or_message') }}</p>
   {% else %}
     <p class="muted">{{ t('owner_private') }}</p>
   {% endif %}
@@ -78,18 +105,20 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="hp"><input name="website" tabindex="-1" autocomplete="off"></div>
     <input type="hidden" name="lat" id="lat"><input type="hidden" name="lng" id="lng">
-    <div class="row">
-      <div><label>{{ t('your_name') }}</label><input name="finder_name" maxlength="100"></div>
-      <div><label>{{ t('your_phone') }}</label><input name="finder_phone" type="tel" maxlength="30"></div>
-    </div>
-    <label>{{ t('where_found') }}</label><input name="location" maxlength="200" placeholder="{{ t('street_landmark') }}">
-    <p><button type="button" class="btn secondary" id="geo-btn">{{ t('share_location') }}</button> <span class="muted" id="geo-status"></span></p>
+    <label>{{ t('your_phone') }}</label><input name="finder_phone" type="tel" maxlength="30" autocomplete="tel">
     <label>{{ t('message') }}</label><textarea name="message" maxlength="1000" placeholder="{{ t('message_ph') }}"></textarea>
+    <p><button type="button" class="btn secondary" id="geo-btn">{{ t('share_location') }}</button> <span class="muted" id="geo-status"></span></p>
+    <details class="more">
+      <summary>{{ t('more_details') }}</summary>
+      <label>{{ t('your_name') }}</label><input name="finder_name" maxlength="100" autocomplete="name">
+      <label>{{ t('where_found') }}</label><input name="location" maxlength="200" placeholder="{{ t('street_landmark') }}">
+    </details>
     <label>{{ t('captcha_label') }} {{ captcha_question() }} ?</label>
     <input name="captcha" inputmode="numeric" required autocomplete="off" style="max-width:120px">
-    <button class="btn" type="submit">{{ t('send_to_owner') }}</button>
+    <button class="btn big" type="submit">{{ t('send_to_owner') }}</button>
   </form>
 </div>
+
 <script>
   (function () {
     var btn = document.getElementById('geo-btn'), st = document.getElementById('geo-status');

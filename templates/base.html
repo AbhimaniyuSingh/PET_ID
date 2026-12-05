@@ -8,12 +8,15 @@
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
   <title>{% block title %}PetID{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <noscript><style>.menu-btn{display:none!important}nav{display:flex!important}</style></noscript>
 </head>
 <body>
   {% set u = current_user() %}
+  {% block header %}
   <header>
     <a class="brand" href="{{ url_for('index') }}">🐾 PetID</a>
-    <nav>
+    <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">☰ Menu</button>
+    <nav id="site-nav">
       <a href="{{ url_for('community') }}">{{ t('nav_community') }}</a>
       <a href="{{ url_for('lost_found') }}">Lost &amp; Found</a>
       <a href="{{ url_for('rescue_map') }}">Rescue Map</a>
@@ -37,6 +40,7 @@
       <a class="lang" href="{{ url_for('set_lang', code='hi' if current_lang() == 'en' else 'en') }}">{{ 'हिन्दी' if current_lang() == 'en' else 'English' }}</a>
     </nav>
   </header>
+  {% endblock %}
   <main>
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}
@@ -46,6 +50,14 @@
     {% block content %}{% endblock %}
   </main>
   <script>
+    (function () {
+      var btn = document.querySelector('.menu-btn'), nav = document.getElementById('site-nav');
+      if (!btn || !nav) { return; }
+      btn.addEventListener('click', function () {
+        var open = nav.classList.toggle('open');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    })();
     if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }
   </script>
 </body>

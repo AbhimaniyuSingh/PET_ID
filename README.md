@@ -148,3 +148,11 @@ Every number on the admin dashboard is a link. Click it to see the full list beh
 (with owner name, email and phone), community animals, scans, finder messages, lost pets, found reports,
 adoption listings, service providers and bookings. Scans are anonymous: PetID records which pet was scanned
 and when, not who scanned it. A finder's name and phone are stored only when they send a message.
+
+## Finder page and mobile menu
+
+The page a finder sees after scanning the QR tag is built for phones: pet name and key facts first, then one
+photo banner, the map, collapsed sections (vaccinations, health notes, emergency profile) and, at the bottom,
+the "Found <name>? Help get them home" box with a big Call button and a short message form (phone, message,
+optional location). The finder page shows only the PetID logo and a language switch. On every other
+page the long menu collapses behind a Menu button on phones. Owner privacy settings work as before.
